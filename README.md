@@ -1,6 +1,6 @@
 # LapiFormateo
 
-Utilidad portable para Windows x64 pensada para preparar un formateo y dejar el equipo listo al reinstalar, sin perder datos ni configuraciones. Incluye .NET 8 autocontenido y utiliza Microsoft Edge WebView2 para la interfaz (incluido en Windows 11).
+Utilidad portable **100% nativa en Rust** (`eframe` / `egui`, sin WebView2 ni .NET, ~7 MB) para Windows x64, pensada para preparar un formateo y dejar el equipo listo al reinstalar, sin perder datos ni configuraciones.
 
 ![Captura de LapiFormateo](docs/screenshot.png)
 
@@ -30,10 +30,10 @@ Descargá la última versión estable de `LapiFormateo.exe` desde la sección **
 
 ## Compilar desde el código fuente
 
-Requisitos: [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) en Windows.
+Requisitos: [Rust](https://www.rust-lang.org/tools/install) (toolchain MSVC en Windows x64).
 
 ```powershell
-dotnet publish .\PostFormateo.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o .\portable
+cargo build --release
 ```
 
-El ejecutable portable se genera en `portable\LapiFormateo.exe`.
+El ejecutable portable nativo se genera en `target\release\LapiFormateo.exe`.
