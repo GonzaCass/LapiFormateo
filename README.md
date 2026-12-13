@@ -1,6 +1,6 @@
 # LapiFormateo
 
-Utilidad portable **100% nativa en Rust** (`eframe` / `egui`, sin WebView2 ni .NET, ~7 MB) para Windows x64, pensada para preparar un formateo y dejar el equipo listo al reinstalar, sin perder datos ni configuraciones.
+Utilidad portable con motor **100% en Rust** (`tao` + `wry`, ~5 MB, sin .NET) para Windows x64, pensada para preparar un formateo y dejar el equipo listo al reinstalar, con actualizaciones automáticas integradas desde GitHub Releases.
 
 ![Captura de LapiFormateo](docs/screenshot.png)
 
