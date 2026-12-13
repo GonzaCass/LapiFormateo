@@ -3,28 +3,31 @@
 @layer base {
   :root {
     color-scheme: dark;
-    --bg: #090a0f;
-    --bg-glow-a: rgba(124, 92, 255, .11);
-    --bg-glow-b: rgba(56, 189, 248, .06);
-    --rail: #0e1017;
-    --surface: #131520;
-    --surface-glass: rgba(19, 21, 32, .84);
-    --raised: #191c2a;
-    --hover: #212436;
-    --active-row: rgba(145, 118, 255, .13);
-    --text: #f3f2fa;
-    --muted: #a6aac2;
-    --subtle: #7f839e;
+    --bg: #07080d;
+    --bg-grid: rgba(148, 163, 184, .042);
+    --bg-glow-a: rgba(139, 92, 246, .14);
+    --bg-glow-b: rgba(56, 189, 248, .09);
+    --rail: #0c0e16;
+    --surface: #111420;
+    --surface-glass: rgba(17, 20, 32, .86);
+    --raised: #171b2b;
+    --hover: #1e2336;
+    --active-row: rgba(139, 92, 246, .14);
+    --text: #f4f5fc;
+    --muted: #a4abcc;
+    --subtle: #7880a1;
     --line: rgba(255, 255, 255, .075);
     --line-strong: rgba(255, 255, 255, .15);
-    --inner-glow: inset 0 1px 0 rgba(255, 255, 255, .055);
-    --accent: #c0b1ff;
-    --accent-strong: #9f87ff;
-    --accent-bg: rgba(155, 130, 255, .14);
-    --accent-border: rgba(176, 154, 255, .28);
-    --primary: #a992ff;
-    --primary-hover: #bba8ff;
-    --on-primary: #140d29;
+    --inner-glow: inset 0 1px 0 rgba(255, 255, 255, .06);
+    --accent: #c4b5fd;
+    --accent-strong: #a78bfa;
+    --accent-cyan: #38bdf8;
+    --accent-bg: rgba(139, 92, 246, .14);
+    --accent-border: rgba(167, 139, 250, .32);
+    --primary: #a78bfa;
+    --primary-grad: linear-gradient(95deg, #a78bfa 0%, #60a5fa 55%, #38bdf8 100%);
+    --primary-hover: linear-gradient(95deg, #b8a3ff 0%, #73b3ff 55%, #56cbff 100%);
+    --on-primary: #0b0d18;
     --positive: #6ee7b7;
     --positive-bg: rgba(52, 211, 153, .13);
     --positive-border: rgba(52, 211, 153, .28);
@@ -101,7 +104,10 @@
     background:
       radial-gradient(ellipse 65% 45% at 75% -10%, var(--bg-glow-a), transparent 70%),
       radial-gradient(ellipse 55% 40% at 10% 105%, var(--bg-glow-b), transparent 70%),
+      linear-gradient(90deg, var(--bg-grid, transparent) 1px, transparent 1px),
+      linear-gradient(0deg, var(--bg-grid, transparent) 1px, transparent 1px),
       var(--bg);
+    background-size: auto, auto, 28px 28px, 28px 28px, auto;
     background-attachment: fixed;
     color: var(--text);
     min-block-size: 100vh;
@@ -418,12 +424,12 @@
   .button.primary {
     color: var(--on-primary);
     border-color: transparent;
-    background: linear-gradient(180deg, color-mix(in srgb, var(--primary) 92%, white), var(--primary));
-    box-shadow: 0 6px 20px color-mix(in srgb, var(--primary) 28%, transparent), inset 0 1px 0 rgba(255, 255, 255, .35);
+    background: var(--primary-grad, var(--primary));
+    box-shadow: 0 6px 22px rgba(124, 92, 255, .32), inset 0 1px 0 rgba(255, 255, 255, .4);
   }
   .button.primary:not(:disabled):hover {
     background: var(--primary-hover);
-    box-shadow: 0 8px 24px color-mix(in srgb, var(--primary) 36%, transparent);
+    box-shadow: 0 8px 28px rgba(56, 189, 248, .35);
   }
   .button.ghost {
     border-color: transparent;
@@ -996,6 +1002,159 @@
     border: 1px solid var(--line);
     color: var(--accent);
     font-size: 15px;
+  }
+
+  /* Nano Banana Mode Switcher (Modo Fácil / Avanzado) */
+  .mode-switch {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    margin-block-start: 16px;
+    padding: 4px;
+    border-radius: 999px;
+    background: var(--raised);
+    border: 1px solid var(--line);
+  }
+  .mode-pill {
+    border: 0;
+    border-radius: 999px;
+    padding: 7px 10px;
+    font-size: 12px;
+    font-weight: 660;
+    background: transparent;
+    color: var(--muted);
+    white-space: nowrap;
+    transition: background .18s var(--ease), color .18s var(--ease), box-shadow .18s var(--ease);
+  }
+  .mode-pill:hover { color: var(--text); }
+  .mode-pill[aria-pressed="true"] {
+    background: var(--primary-grad, var(--primary));
+    color: var(--on-primary);
+    box-shadow: 0 4px 16px rgba(139, 92, 246, .38);
+  }
+  @media (max-width: 980px) {
+    .mode-switch { display: none; }
+  }
+
+  /* 5-Step Luminous Horizontal Stepper (Nano Banana) */
+  .stepper {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+    padding: 18px 16px 14px;
+    border-radius: var(--radius-lg);
+    background: var(--surface-glass);
+    border: 1px solid var(--line);
+    backdrop-filter: blur(16px);
+  }
+  .step-btn {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    padding: 4px;
+    text-align: center;
+  }
+  .step-btn::before {
+    content: "";
+    position: absolute;
+    top: 16px;
+    left: -50%;
+    right: 50%;
+    height: 2px;
+    background: var(--line-strong);
+    z-index: 0;
+  }
+  .step-btn:first-child::before { display: none; }
+  .step-btn.done::before, .step-btn.active::before {
+    background: var(--primary-grad, var(--primary));
+  }
+  .step-dot {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    background: var(--raised);
+    border: 1.5px solid var(--line-strong);
+    color: var(--muted);
+  }
+  .step-btn.done .step-dot {
+    background: var(--accent-strong);
+    border-color: var(--accent);
+    color: var(--on-primary);
+  }
+  .step-btn.active .step-dot {
+    background: var(--surface);
+    border-color: var(--accent-cyan, var(--accent));
+    color: var(--text);
+    box-shadow: 0 0 0 5px rgba(167, 139, 250, .22), 0 0 18px rgba(56, 189, 248, .45);
+  }
+  .step-btn strong { font-size: 12px; font-weight: 600; line-height: 1.25; }
+  .step-btn.active strong { color: var(--text); font-weight: 700; }
+
+  /* Luminous BIOS Keycaps (Nano Banana Step 4) */
+  .keycap-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-block: 8px 4px;
+  }
+  .keycap {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 13px 20px;
+    border-radius: 13px;
+    font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -.015em;
+    background: rgba(15, 20, 36, .9);
+  }
+  .keycap.cyan {
+    color: #e0f2fe;
+    border: 1.5px solid #38bdf8;
+    box-shadow: 0 0 22px rgba(56, 189, 248, .28), inset 0 1px 0 rgba(125, 211, 252, .35);
+  }
+  .keycap.violet {
+    color: #ede9fe;
+    border: 1.5px solid #a78bfa;
+    box-shadow: 0 0 22px rgba(167, 139, 250, .28), inset 0 1px 0 rgba(196, 181, 253, .35);
+  }
+  :root[data-theme="light"] .keycap.cyan { background: #e0f2fe; color: #0c4a6e; }
+  :root[data-theme="light"] .keycap.violet { background: #ede9fe; color: #3b0764; }
+
+  .guide-steps {
+    margin: 6px 0 0;
+    padding-inline-start: 20px;
+    display: grid;
+    gap: 7px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .guide-steps strong { color: var(--text); }
+  .prep-list { display: grid; gap: 8px; margin-block: 6px; }
+  .prep-item { display: flex; align-items: center; gap: 9px; font-size: 13px; color: var(--muted); }
+  .prep-item.ok { color: var(--text); }
+  .prep-item .fluent { color: var(--positive); font-size: 14px; }
+  .post-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px 20px;
+    border-radius: var(--radius-lg);
+    background: linear-gradient(120deg, rgba(16, 185, 129, .16), rgba(56, 189, 248, .12));
+    border: 1px solid var(--positive-border);
   }
 
   /* Filter Chips */

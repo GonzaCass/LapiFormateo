@@ -23,6 +23,7 @@ function call(action, data = {}) {
 }
 
 const pages = {
+  easy: ['Modo Fácil', 'e945'],
   home: ['Inicio', 'e80f'],
   backup: ['Crear respaldo', 'e8b7'],
   usb: ['USB booteable', 'e88e'],
@@ -35,12 +36,14 @@ const pages = {
 };
 const sets = Object.fromEntries(['backup', 'restore', 'folders', 'asus', 'updates', 'apps', 'inbox', 'tweaks', 'debloat', 'runtimes'].map(key => [key, new Set()]));
 const state = {
-  page: 'home', tab: 'asus', windowsTab: 'debloat', usbTab: 'windows', appsTab: 'catalog', busy: false, scan: false, first: true,
+  mode: 'easy', easyStep: 1, biosBrand: null,
+  page: 'easy', tab: 'asus', windowsTab: 'debloat', usbTab: 'windows', appsTab: 'catalog', busy: false, scan: false, first: true,
   local: null, hardware: null, versions: null, inbox: null, asus: null, updates: null, installedApps: null,
   errors: {}, backupPath: '', folderPath: '', downloads: '', backupFilter: '', backupGroup: 'all',
   appFilter: '', appGroup: 'all', debloatGroup: 'all', installedFilter: '',
   showMissing: false, replace: false, snapshot: null, claimSnapshot: false, logs: [],
-  iso: null, linuxImage: null, usbDrives: null, usbDisk: null, selfUpdate: null,
+  iso: null, linuxImage: null, usbDrives: null, usbDisk: null, selfUpdate: null, wizard: null,
+  planDraft: { debloatPreset: 'recommended', installGamingRuntimes: true, copyExe: true, usbSavedPath: '' },
   unattend: {
     bypassRequirements: true,
     bypassMicrosoftAccount: true,
@@ -178,6 +181,31 @@ function navBadge(key) {
 }
 
 function navigation() {
+  const easyBtn = $('mode-easy');
+  const advBtn = $('mode-adv');
+  if (easyBtn) easyBtn.setAttribute('aria-pressed', String(state.mode === 'easy'));
+  if (advBtn) advBtn.setAttribute('aria-pressed', String(state.mode === 'advanced'));
+
+  if (state.mode === 'easy') {
+    const steps = [
+      [1, '1. Sistema y USB', 'e88e'],
+      [2, '2. Respaldo y drivers', 'e8b7'],
+      [3, '3. Plan al USB', 'e74e'],
+      [4, '4. Guía BIOS', 'e770'],
+      [5, '5. Post-Formateo', 'e73e']
+    ];
+    $('navigation').innerHTML = '<span class="nav-label">Asistente guiado</span>' +
+      steps.map(([num, label, glyph]) =>
+        '<button class="nav-button" data-action="easyStep" data-step="' + num + '"' +
+        (state.page === 'easy' && state.easyStep === num ? ' aria-current="page"' : '') + '>' +
+        icon(glyph) + '<span class="nav-text">' + h(label) + '</span></button>'
+      ).join('') +
+      '<span class="nav-label">Registro</span>' +
+      '<button class="nav-button" data-page="activity"' + (state.page === 'activity' ? ' aria-current="page"' : '') + '>' +
+      icon('e9d9') + '<span class="nav-text">Actividad</span>' + navBadge('activity') + '</button>';
+    return;
+  }
+
   const sections = [
     ['', ['home']], ['Antes de formatear', ['backup', 'usb']], ['Después de formatear', ['restore', 'folders', 'drivers', 'apps', 'windows']], ['', ['activity']]
   ];
@@ -205,6 +233,169 @@ function markPage() {
   $('rail-sub').textContent = state.scan ? 'Leyendo hardware y catálogos…' :
     state.hardware ? ('Build ' + state.hardware.build + (state.local?.admin ? ' · Admin' : '')) : 'Listo para explorar';
   $('rail-status').closest('.rail-footer').classList.toggle('pending', state.scan);
+}
+
+const biosCatalog = {
+  ASUS: ['F8', 'Supr (Del) o F2', 'Presioná repetidamente F8 apenas encienda el PC para abrir el Boot Menu y elegir «UEFI: tu USB».'],
+  MSI: ['F11', 'Supr (Del)', 'Presioná F11 al encender para el menú de arranque rápido y elegí la entrada UEFI del pendrive.'],
+  Gigabyte: ['F12', 'Supr (Del)', 'Tocá F12 repetidamente en el logo de Gigabyte / AORUS y seleccioná tu USB en modo UEFI.'],
+  ASRock: ['F11', 'F2 o Supr', 'Presioná F11 al iniciar para elegir el pendrive UEFI sin alterar el orden permanente de BIOS.'],
+  Lenovo: ['F12', 'F2 / Fn+F2', 'Usá F12 en el logo de Lenovo (o el botón lateral Novo en notebooks).'],
+  HP: ['F9', 'F10 o Esc', 'Presioná F9 al arrancar para Boot Device Options, o Esc para el menú de inicio.'],
+  Dell: ['F12', 'F2', 'Presioná F12 en el logo de Dell para abrir el One-Time Boot Menu y elegir UEFI USB.'],
+  Acer: ['F12', 'F2', 'Si F12 no responde, entrá con F2 a BIOS y activá «F12 Boot Menu» en la pestaña Main.']
+};
+
+function detectedBrandKey() {
+  if (state.biosBrand && biosCatalog[state.biosBrand]) return state.biosBrand;
+  const text = ((state.hardware?.manufacturer || '') + ' ' + (state.hardware?.board || '')).toLowerCase();
+  if (text.includes('asus')) return 'ASUS';
+  if (text.includes('msi') || text.includes('micro-star')) return 'MSI';
+  if (text.includes('gigabyte') || text.includes('aorus')) return 'Gigabyte';
+  if (text.includes('asrock')) return 'ASRock';
+  if (text.includes('lenovo')) return 'Lenovo';
+  if (text.includes('hp') || text.includes('hewlett')) return 'HP';
+  if (text.includes('dell') || text.includes('alienware')) return 'Dell';
+  if (text.includes('acer')) return 'Acer';
+  return 'ASUS';
+}
+
+function easy() {
+  const step = state.easyStep;
+  const wiz = state.wizard;
+  const plan = wiz?.plan;
+  const dataCount = state.local?.backup.filter(t => t.present).length ?? 0;
+  const installedIds = state.versions ? Object.entries(state.versions).filter(([, v]) => v.installed).map(([id]) => id) : [];
+  const stepNames = ['1. Sistema y USB', '2. Respaldo', '3. Plan al USB', '4. Guía BIOS', '5. Post-Formateo'];
+
+  const stepper = '<div class="stepper" role="tablist" aria-label="Pasos del Modo Fácil">' +
+    stepNames.map((name, i) => {
+      const n = i + 1;
+      const cls = n < step ? 'done' : n === step ? 'active' : '';
+      return '<button class="step-btn ' + cls + '" data-action="easyStep" data-step="' + n + '">' +
+        '<span class="step-dot">' + (n < step ? icon('e73e') : n) + '</span><strong>' + h(name) + '</strong></button>';
+    }).join('') + '</div>';
+
+  const formattedBanner = wiz?.formattedDetected
+    ? '<div class="post-banner"><div class="stack"><h2>¡Equipo recién formateado detectado!</h2>' +
+      '<p class="sub">Encontramos tu <code>lapiformateo-plan.json</code> del equipo anterior (' + h(plan?.sourceBoard || 'PC') + '). Seguí el Paso 5 para dejar todo listo en minutos.</p></div>' +
+      status('Post-Formateo automático', 'good') + '</div>'
+    : '';
+
+  let body = '';
+  if (step === 1) {
+    body = '<div class="split-grid">' +
+      '<section class="panel stack"><div class="step-head"><span class="step-badge">1</span><h2>Descargá el sistema y armá el USB</h2></div>' +
+      '<p class="sub">Bajá la ISO oficial de Windows 11/10 (o tu distro Linux) y prepará el pendrive booteable UEFI con debloat integrado (<code>autounattend.xml</code>).</p>' +
+      '<div class="actions">' +
+      button('Descargar Windows 11 oficial', 'open', 'secondary', 'e8a7', {link: 'windows11'}) +
+      button('Abrir creador de USB booteable', 'jumpAdv', 'primary', 'e88e', {target: 'usb'}) +
+      '</div></section>' +
+      '<section class="panel stack"><h2>Estado del USB</h2>' +
+      '<div class="prep-list">' +
+      '<div class="prep-item ' + (state.usbDrives?.length ? 'ok' : '') + '">' + icon(state.usbDrives?.length ? 'e73e' : 'e88e') + '<span>' + (state.usbDrives?.length ? state.usbDrives.length + ' pendrive(s) USB conectado(s)' : 'Conectá un pendrive USB de 8 GB o más') + '</span></div>' +
+      '<div class="prep-item ' + (state.iso ? 'ok' : '') + '">' + icon(state.iso ? 'e73e' : 'e958') + '<span>' + (state.iso ? 'ISO lista: ' + h(state.iso.name) : 'Elegí la ISO desde la herramienta de USB') + '</span></div>' +
+      '</div><div class="actions end">' + button('Siguiente: Respaldo →', 'easyStep', 'primary', null, {step: '2'}) + '</div></section></div>';
+  } else if (step === 2) {
+    body = '<div class="split-grid">' +
+      '<section class="panel stack"><div class="step-head"><span class="step-badge">2</span><h2>Hacé el respaldo antes de borrar</h2></div>' +
+      '<p class="sub">Detectamos <strong>' + dataCount + ' rutas con datos</strong> (navegadores, chats IA, OBS, 3D, periféricos, HYTE Nexus, juegos de ritmo, etc.). Guardalo en un disco separado o en el USB.</p>' +
+      '<div class="actions">' +
+      button('Ir a Crear respaldo (SHA-256)', 'jumpAdv', 'primary', 'e8b7', {target: 'backup'}) +
+      button('Exportar drivers (PnPUtil)', 'jumpAdv', 'secondary', 'e772', {target: 'drivers', tab: 'offline'}) +
+      '</div></section>' +
+      '<section class="panel stack"><h2>Resumen de respaldo</h2>' +
+      '<div class="prep-list">' +
+      '<div class="prep-item ' + (state.backupPath ? 'ok' : '') + '">' + icon('eda2') + '<span>Destino sugerido: ' + h(state.backupPath || 'Elegí otro disco') + '</span></div>' +
+      '<div class="prep-item ' + (state.snapshot ? 'ok' : '') + '">' + icon(state.snapshot ? 'e73e' : 'e8b7') + '<span>' + (state.snapshot ? 'Respaldo listo (' + number.format(state.snapshot.files) + ' archivos)' : 'Todavía no creaste el respaldo en esta sesión') + '</span></div>' +
+      '</div><div class="actions end">' + button('← Anterior', 'easyStep', 'secondary', null, {step: '1'}) +
+      button('Siguiente: Plan al USB →', 'easyStep', 'primary', null, {step: '3'}) + '</div></section></div>';
+  } else if (step === 3) {
+    const preset = state.planDraft.debloatPreset;
+    body = '<div class="split-grid">' +
+      '<section class="panel stack"><div class="step-head"><span class="step-badge">3</span><h2>Guardá LapiFormateo + tu plan en el USB</h2></div>' +
+      '<p class="sub">Copiamos <code>LapiFormateo.exe</code> junto a <code>lapiformateo-plan.json</code> en tu pendrive. Al abrirlo después de reinstalar Windows, va a detectar automáticamente que formateaste y ofrecerte todo en orden.</p>' +
+      '<div class="actions"><span class="sub">Perfil de Debloat post-formateo:</span>' +
+      button('Recomendado', 'setPlanPreset', preset === 'recommended' ? 'primary compact' : 'secondary compact', 'e73e', {preset: 'recommended'}) +
+      button('Gaming', 'setPlanPreset', preset === 'gaming' ? 'primary compact' : 'secondary compact', 'e7fc', {preset: 'gaming'}) +
+      button('Privacidad', 'setPlanPreset', preset === 'privacy' ? 'primary compact' : 'secondary compact', 'e72e', {preset: 'privacy'}) +
+      '</div>' +
+      '<label class="label-check"><input id="plan-runtimes" type="checkbox"' + (state.planDraft.installGamingRuntimes ? ' checked' : '') + '> Incluir Pack Gaming (DirectX, Visual C++ 2005–2022 y .NET 8)</label>' +
+      '<label class="label-check"><input id="plan-copy-exe" type="checkbox"' + (state.planDraft.copyExe ? ' checked' : '') + '> Copiar LapiFormateo.exe junto al archivo de resumen</label>' +
+      '<div class="actions">' + button('Elegir USB y guardar plan', 'savePlanToUsb', 'primary', 'e74e', {}, state.busy) + '</div></section>' +
+      '<section class="panel stack"><h2>Qué se guarda en el plan</h2>' +
+      '<div class="prep-list">' +
+      '<div class="prep-item ok">' + icon('e73e') + '<span>Identificador único de este Windows (para detectar el formateo)</span></div>' +
+      '<div class="prep-item ok">' + icon('e73e') + '<span>' + installedIds.length + ' programas del catálogo actualmente instalados</span></div>' +
+      '<div class="prep-item ok">' + icon('e73e') + '<span>Perfil Debloat: ' + h(preset) + (state.planDraft.installGamingRuntimes ? ' + Pack Gaming' : '') + '</span></div>' +
+      '<div class="prep-item ' + (state.planDraft.usbSavedPath || wiz?.planPath ? 'ok' : '') + '">' + icon(state.planDraft.usbSavedPath || wiz?.planPath ? 'e73e' : 'e88e') +
+      '<span>' + h(state.planDraft.usbSavedPath || wiz?.planPath || 'Pendiente de guardar en el USB') + '</span></div>' +
+      '</div><div class="actions end">' + button('← Anterior', 'easyStep', 'secondary', null, {step: '2'}) +
+      button('Siguiente: Guía BIOS →', 'easyStep', 'primary', null, {step: '4'}) + '</div></section></div>';
+  } else if (step === 4) {
+    const brand = detectedBrandKey();
+    const [bootKey, biosKey, note] = biosCatalog[brand];
+    const brandPills = Object.keys(biosCatalog).map(b =>
+      '<button class="chip" data-action="setBiosBrand" data-brand="' + b + '" aria-pressed="' + String(b === brand) + '">' + b + '</button>'
+    ).join('');
+    body = '<div class="split-grid">' +
+      '<section class="panel stack"><h2>Menú de Arranque / BIOS</h2>' +
+      '<p class="sub">Placa detectada: <strong>' + h(state.hardware?.board || 'Equipo actual') + '</strong>. Elegí tu fabricante si querés consultar otro equipo:</p>' +
+      '<div class="chip-row">' + brandPills + '</div>' +
+      '<div class="keycap-row">' +
+      '<span class="keycap cyan">Boot Menu: ' + h(bootKey) + '</span>' +
+      '<span class="keycap violet">BIOS: ' + h(biosKey) + '</span>' +
+      '</div>' +
+      '<p class="sub">' + h(note) + '</p>' +
+      '<ol class="guide-steps">' +
+      '<li><strong>Reiniciá tu PC</strong> con el pendrive USB conectado.</li>' +
+      '<li>Presioná repetidamente <strong>' + h(bootKey) + '</strong> apenas aparezca el logo y elegí <strong>UEFI: tu USB</strong>.</li>' +
+      '<li>En el instalador, formateá <strong>solo la partición del disco de Windows</strong> (dejá intacto tu disco de respaldo).</li>' +
+      '<li>Cuando inicie Windows nuevo, abrí <strong>LapiFormateo.exe</strong> desde el USB: va a saltar solo al <strong>Paso 5 (Post-Formateo)</strong>.</li>' +
+      '</ol></section>' +
+      '<section class="panel stack"><h2>Estado de Preparación</h2>' +
+      '<div class="actions">' +
+      (state.snapshot ? status('Respaldo OK', 'good') : status('Respaldo pendiente', 'warn')) +
+      (state.planDraft.usbSavedPath || wiz?.planPath ? status('Plan en USB creado', 'good') : status('Plan pendiente', 'warn')) +
+      (state.iso ? status('ISO UEFI lista', 'good') : status('USB / ISO', 'info')) +
+      '</div>' +
+      '<div class="prep-list">' +
+      '<div class="prep-item ok">' + icon('e73e') + '<span>' + dataCount + ' rutas locales detectadas en el equipo</span></div>' +
+      '<div class="prep-item ok">' + icon('e73e') + '<span>' + installedIds.length + ' programas registrados para reinstalar</span></div>' +
+      '<div class="prep-item ok">' + icon('e73e') + '<span>Detección automática post-formateo activa</span></div>' +
+      '</div>' +
+      '<div class="actions end">' + button('← Anterior', 'easyStep', 'secondary', null, {step: '3'}) +
+      button('Siguiente: Post-Formateo →', 'easyStep', 'primary', null, {step: '5'}) + '</div></section></div>';
+  } else {
+    const savedApps = plan?.selectedApps?.length || installedIds.length;
+    const presetName = plan?.debloatPreset || state.planDraft.debloatPreset;
+    body = '<div class="tweak-grid">' +
+      '<section class="panel stack"><div class="step-head"><span class="step-badge">1</span><h2>Controladores</h2></div>' +
+      '<p class="sub">Instalá drivers de tu placa ASUS, Windows Update o tu carpeta INF exportada.</p>' +
+      '<div class="actions">' + button('Abrir Controladores', 'jumpAdv', 'secondary', 'e772', {target: 'drivers'}) + '</div></section>' +
+
+      '<section class="panel stack"><div class="step-head"><span class="step-badge">2</span><h2>Debloat y optimización</h2></div>' +
+      '<p class="sub">Perfil guardado: <strong>' + h(presetName) + '</strong> (telemetría, Copilot, Recall, Widgets y rendimiento).</p>' +
+      '<div class="actions">' + button('Aplicar perfil ' + presetName, 'easyRunDebloat', 'primary', 'e73e', {preset: presetName}, state.busy) +
+      button('Personalizar', 'jumpAdv', 'secondary', 'e713', {target: 'windows'}) + '</div></section>' +
+
+      '<section class="panel stack"><div class="step-head"><span class="step-badge">3</span><h2>Programas y Librerías Gaming</h2></div>' +
+      '<p class="sub">' + savedApps + ' programas recordados + DirectX, Visual C++ 2005–2022 y .NET 8.</p>' +
+      '<div class="actions">' +
+      (plan?.selectedApps?.length ? button('Reinstalar ' + plan.selectedApps.length + ' programas', 'easyInstallSavedApps', 'primary', 'e71d', {}, state.busy) : '') +
+      button('Instalar Pack Gaming', 'easyInstallRuntimes', 'secondary', 'e7fc', {}, state.busy) +
+      button('Ver catálogo', 'jumpAdv', 'ghost', null, {target: 'apps'}) + '</div></section>' +
+
+      '<section class="panel stack"><div class="step-head"><span class="step-badge">4</span><h2>Restaurar respaldo y carpetas</h2></div>' +
+      '<p class="sub">Verificá el SHA-256 de tu copia, restaurá tus datos y reubicá Escritorio / Descargas / Documentos.</p>' +
+      '<div class="actions">' + button('Restaurar respaldo', 'jumpAdv', 'primary', 'e777', {target: 'restore'}) +
+      button('Carpetas de usuario', 'jumpAdv', 'secondary', 'e8b7', {target: 'folders'}) + '</div></section>' +
+      '</div>';
+  }
+
+  return heading('Modo Fácil', 'Paso ' + step + ' de 5 · ' + stepNames[step - 1],
+    status(wiz?.formattedDetected ? 'Post-Formateo detectado' : 'Guía paso a paso', wiz?.formattedDetected ? 'good' : 'info')) +
+    formattedBanner + stepper + body;
 }
 
 function home() {
@@ -750,7 +941,7 @@ function activity() {
     (count ? state.logs.map(formatLogLine).join('') : '<span class="sub">Todavía no hay tareas registradas en esta sesión.</span>') + '</div>';
 }
 
-const views = {home, backup, usb, restore, folders, drivers, apps, windows, activity};
+const views = {easy, home, backup, usb, restore, folders, drivers, apps, windows, activity};
 
 function syncHeaderCheckbox(group) {
   const header = main.querySelector('input[data-select-all="' + CSS.escape(group) + '"]');
@@ -890,7 +1081,17 @@ async function scan() {
       render();
     }
   });
-  await Promise.all([local, hardware, discover('versions'), discover('inbox'), discover('asus'), discover('updates'), discover('usbDrives'), discover('selfUpdate', 'checkUpdate')]);
+  await Promise.all([local, hardware, discover('versions'), discover('inbox'), discover('asus'), discover('updates'), discover('usbDrives'), discover('selfUpdate', 'checkUpdate'), discover('wizard', 'wizardStatus')]);
+  if (state.first && state.wizard?.formattedDetected) {
+    state.mode = 'easy';
+    state.page = 'easy';
+    state.easyStep = 5;
+    if (state.wizard.plan?.backupManifest && !state.snapshot) {
+      call('loadSnapshot', {path: state.wizard.plan.backupManifest}).then(s => { if (s) { state.snapshot = s; render(); } }).catch(() => {});
+    }
+    toast('¡Equipo recién formateado detectado! Seguí los pasos de Post-Formateo.');
+    render();
+  }
   state.first = false;
   state.scan = false;
   $('announcer').textContent = 'Detección terminada.';
@@ -916,6 +1117,71 @@ function report(result, good) {
 async function runAction(action, data) {
   switch (action) {
     case 'scan': return scan();
+    case 'setMode':
+      state.mode = data.mode;
+      state.page = data.mode === 'easy' ? 'easy' : 'home';
+      return render();
+    case 'easyStep':
+      state.mode = 'easy';
+      state.page = 'easy';
+      state.easyStep = Number(data.step);
+      return render();
+    case 'jumpAdv':
+      state.mode = 'advanced';
+      return navigate(data.target, data.tab);
+    case 'setBiosBrand':
+      state.biosBrand = data.brand;
+      return render();
+    case 'setPlanPreset':
+      state.planDraft.debloatPreset = data.preset;
+      return render();
+    case 'savePlanToUsb': {
+      const dest = await folder();
+      if (!dest) return;
+      const installedIds = state.versions ? Object.entries(state.versions).filter(([, v]) => v.installed).map(([id]) => id) : [];
+      const plan = {
+        version: 1,
+        createdAt: new Date().toISOString(),
+        sourceBoard: state.hardware?.board || '',
+        sourceOs: state.hardware?.os || '',
+        machineGuid: state.wizard?.currentGuid || '',
+        backupManifest: state.snapshot ? (state.snapshot.root + '\\respaldo.json') : null,
+        driversDir: null,
+        debloatPreset: state.planDraft.debloatPreset,
+        selectedApps: installedIds,
+        installGamingRuntimes: state.planDraft.installGamingRuntimes,
+        folderBase: state.folderPath || null,
+        completedPostSteps: []
+      };
+      const res = await call('savePlanToUsb', {path: dest, copyExe: state.planDraft.copyExe, plan});
+      if (res) {
+        state.planDraft.usbSavedPath = res.path;
+        toast('Plan y LapiFormateo guardados en ' + dest);
+        await discover('wizard', 'wizardStatus');
+      }
+      return render();
+    }
+    case 'easyRunDebloat': {
+      const admin = Boolean(state.local?.admin);
+      const idsToRun = (state.local?.debloat || []).filter(r => r.presets?.includes(data.preset) && (!r.requiresAdmin || admin)).map(r => r.id);
+      if (!idsToRun.length) throw new Error('Abrí LapiFormateo como administrador para aplicar el perfil completo.');
+      if (!await confirmAction('Aplicar perfil ' + data.preset, 'Se aplicarán ' + idsToRun.length + ' optimizaciones seguras y reversibles.', 'Aplicar')) return;
+      report(await call('debloat', {ids: idsToRun, undo: false}), 'Perfil de Debloat aplicado.');
+      return discover('local');
+    }
+    case 'easyInstallSavedApps': {
+      const saved = state.wizard?.plan?.selectedApps || [];
+      if (!saved.length) return;
+      if (!await confirmAction('Reinstalar programas guardados', 'Se instalarán ' + saved.length + ' programas registrados antes del formateo vía WinGet.', 'Instalar')) return;
+      report(await call('packages', {ids: saved, path: null, install: true}), 'Programas reinstalados.');
+      return discover('versions');
+    }
+    case 'easyInstallRuntimes': {
+      const gamingRts = (state.local?.runtimes || []).filter(r => r.gamingPack).map(r => r.id);
+      if (!await confirmAction('Instalar Pack Gaming', 'Se instalarán DirectX, XNA, OpenAL, todos los Visual C++ (2005–2022) y .NET 8.', 'Instalar')) return;
+      report(await call('installRuntimes', {ids: gamingRts}), 'Pack Gaming instalado correctamente.');
+      return render();
+    }
     case 'applySelfUpdate': {
       const info = state.selfUpdate;
       if (!info?.available) return;
@@ -1311,6 +1577,8 @@ document.addEventListener('change', event => {
     state.showMissing = field.checked;
     render();
   } else if (field.id === 'replace') state.replace = field.checked;
+  else if (field.id === 'plan-runtimes') state.planDraft.installGamingRuntimes = field.checked;
+  else if (field.id === 'plan-copy-exe') state.planDraft.copyExe = field.checked;
 });
 
 navigation();

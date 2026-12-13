@@ -9,6 +9,7 @@ mod maintenance;
 mod updater;
 mod usb;
 mod util;
+mod wizard;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -300,6 +301,23 @@ fn dispatch(
         "checkUpdate" => {
             let info = updater::check_update()?;
             Ok(serde_json::to_value(info).unwrap())
+        }
+        "wizardStatus" => {
+            let hw = state.lock().unwrap().hardware.clone();
+            let st = wizard::status(hw.as_ref());
+            Ok(serde_json::to_value(st).unwrap())
+        }
+        "savePlanToUsb" => {
+            let dir = PathBuf::from(data["path"].as_str().ok_or("Falta carpeta destino (por ej. tu USB).")?);
+            let copy_exe = data["copyExe"].as_bool().unwrap_or(true);
+            let plan: wizard::FormatPlan = serde_json::from_value(data["plan"].clone())
+                .map_err(|e| format!("Plan inválido: {e}"))?;
+            let p = proxy.clone();
+            run_job(proxy, state, "Guardando LapiFormateo y resumen al USB", move |_| {
+                let log = |m: String| send_log(&p, m);
+                let out = wizard::save_plan(&dir, plan, copy_exe, &log)?;
+                Ok(json!({ "path": out.to_string_lossy(), "issues": 0 }))
+            })
         }
         "applySelfUpdate" => {
             let url = data["url"].as_str().ok_or("Falta URL de actualización.")?.to_string();
