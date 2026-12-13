@@ -1562,6 +1562,117 @@
     color: var(--accent);
   }
   .dialog-glyph.warn { background: var(--warning-bg); border-color: var(--warning-border); color: var(--warning); }
+  .dialog-glyph.info {
+    background: var(--info-bg);
+    border-color: var(--info-border);
+    color: var(--info);
+    font-weight: 800;
+    font-size: 18px;
+  }
+
+  /* Inline ? Help Buttons & Help Dialog */
+  .help-btn {
+    display: inline-grid;
+    place-items: center;
+    inline-size: 20px;
+    block-size: 20px;
+    flex: 0 0 20px;
+    padding: 0;
+    border-radius: 999px;
+    border: 1px solid var(--line-strong);
+    background: var(--raised);
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 760;
+    line-height: 1;
+    cursor: pointer;
+    vertical-align: middle;
+    transition: background .15s var(--ease), color .15s var(--ease), border-color .15s var(--ease), box-shadow .15s var(--ease);
+  }
+  .help-btn:hover, .help-btn:focus-visible {
+    background: var(--info-bg);
+    border-color: var(--info-border);
+    color: var(--info);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--info) 16%, transparent);
+    outline: none;
+  }
+  .title-with-help {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .preset-pair {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .option-body {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+  }
+  .option-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .tweak-title-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .tweak-title-row strong {
+    flex: 0 1 auto;
+  }
+  .preset-summary {
+    padding: 11px 13px;
+    border-radius: 11px;
+    border: 1px solid var(--info-border);
+    background: color-mix(in srgb, var(--info-bg) 55%, var(--surface));
+    font-size: 12.5px;
+    line-height: 1.48;
+    color: var(--text);
+  }
+  .preset-summary strong { color: var(--info); }
+  .optional-box {
+    border: 1px dashed var(--line-strong);
+    border-radius: 12px;
+    padding: 10px 14px;
+    background: color-mix(in srgb, var(--raised) 65%, transparent);
+  }
+  .optional-box summary {
+    cursor: pointer;
+    font-size: 12.5px;
+    font-weight: 620;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    list-style: none;
+  }
+  .optional-box summary::-webkit-details-marker { display: none; }
+  .optional-box[open] summary { margin-block-end: 10px; color: var(--text); }
+  #help-dialog { inline-size: min(calc(100% - 36px), 560px); }
+  .help-body { display: grid; gap: 12px; margin-block-end: 20px; }
+  .help-summary { margin: 0; color: var(--text); font-size: 13.5px; line-height: 1.55; }
+  .help-list {
+    margin: 0;
+    padding-inline-start: 18px;
+    display: grid;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .help-tech {
+    padding: 9px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--raised);
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.45;
+  }
 
   /* Toasts */
   .toast-tray {

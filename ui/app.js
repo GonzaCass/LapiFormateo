@@ -1,4 +1,5 @@
 import {programs, backupIcons, windowsApps, vendorIcon, driverGlyph, osIcon} from './icons.js';
+import {helpCatalog, resolveHelp} from './help.js';
 
 const $ = id => document.getElementById(id);
 const main = $('main');
@@ -87,6 +88,10 @@ const attrs = values => Object.entries(values).map(([key, value]) => ' data-' + 
 const button = (label, action, type = 'secondary', glyph, data = {}, disabled = false) =>
   '<button class="button ' + type + '" data-action="' + action + '"' + attrs(data) + (disabled ? ' disabled' : '') + '>' +
   (glyph ? icon(glyph) : '') + h(label) + '</button>';
+const helpBtn = (key, label = 'esta opción', title = '', desc = '') =>
+  '<button type="button" class="help-btn" data-action="showHelp"' + attrs({key, title, desc}) +
+  ' aria-label="¿Qué hace ' + h(label) + '?" title="Ver explicación detallada">?</button>';
+const presetLabels = {recommended: 'Recomendado', gaming: 'Gaming', privacy: 'Privacidad'};
 const go = (label, page, type = 'secondary', glyph, tab) =>
   '<button class="button ' + type + '" data-page="' + page + '"' + (tab ? attrs({tab}) : '') + '>' + (glyph ? icon(glyph) : '') + h(label) + '</button>';
 const heading = (title, text, extra = '') =>
@@ -189,7 +194,7 @@ function navigation() {
   if (state.mode === 'easy') {
     const steps = [
       [1, '1. Sistema y USB', 'e88e'],
-      [2, '2. Respaldo y drivers', 'e8b7'],
+      [2, '2. Respaldo', 'e8b7'],
       [3, '3. Plan al USB', 'e74e'],
       [4, '4. Guía BIOS', 'e770'],
       [5, '5. Post-Formateo', 'e73e']
@@ -302,8 +307,11 @@ function easy() {
       '<p class="sub">Detectamos <strong>' + dataCount + ' rutas con datos</strong> (navegadores, chats IA, OBS, 3D, periféricos, HYTE Nexus, juegos de ritmo, etc.). Guardalo en un disco separado o en el USB.</p>' +
       '<div class="actions">' +
       button('Ir a Crear respaldo (SHA-256)', 'jumpAdv', 'primary', 'e8b7', {target: 'backup'}) +
-      button('Exportar drivers (PnPUtil)', 'jumpAdv', 'secondary', 'e772', {target: 'drivers', tab: 'offline'}) +
-      '</div></section>' +
+      '</div>' +
+      '<details class="optional-box"><summary><span class="title-with-help">Opcional: exportar drivers .inf ya instalados (PnPUtil) ' + helpBtn('easy:drivers-inf', 'exportar drivers .inf') + '</span></summary>' +
+      '<p class="sub">No es necesario si tenés internet: después de formatear conviene instalar drivers limpios desde tu placa o Windows Update. Usalo solo si tenés algún dispositivo sin driver online.</p>' +
+      '<div class="actions">' + button('Abrir Controladores sin conexión', 'jumpAdv', 'secondary compact', 'e772', {target: 'drivers', tab: 'offline'}) + '</div></details>' +
+      '</section>' +
       '<section class="panel stack"><h2>Resumen de respaldo</h2>' +
       '<div class="prep-list">' +
       '<div class="prep-item ' + (state.backupPath ? 'ok' : '') + '">' + icon('eda2') + '<span>Destino sugerido: ' + h(state.backupPath || 'Elegí otro disco') + '</span></div>' +
@@ -312,22 +320,24 @@ function easy() {
       button('Siguiente: Plan al USB →', 'easyStep', 'primary', null, {step: '3'}) + '</div></section></div>';
   } else if (step === 3) {
     const preset = state.planDraft.debloatPreset;
+    const presetInfo = helpCatalog['preset:' + preset];
     body = '<div class="split-grid">' +
-      '<section class="panel stack"><div class="step-head"><span class="step-badge">3</span><h2>Guardá LapiFormateo + tu plan en el USB</h2></div>' +
+      '<section class="panel stack"><div class="step-head"><span class="step-badge">3</span><h2 class="title-with-help">Guardá LapiFormateo + tu plan en el USB ' + helpBtn('easy:plan', 'Plan al USB') + '</h2></div>' +
       '<p class="sub">Copiamos <code>LapiFormateo.exe</code> junto a <code>lapiformateo-plan.json</code> en tu pendrive. Al abrirlo después de reinstalar Windows, va a detectar automáticamente que formateaste y ofrecerte todo en orden.</p>' +
       '<div class="actions"><span class="sub">Perfil de Debloat post-formateo:</span>' +
-      button('Recomendado', 'setPlanPreset', preset === 'recommended' ? 'primary compact' : 'secondary compact', 'e73e', {preset: 'recommended'}) +
-      button('Gaming', 'setPlanPreset', preset === 'gaming' ? 'primary compact' : 'secondary compact', 'e7fc', {preset: 'gaming'}) +
-      button('Privacidad', 'setPlanPreset', preset === 'privacy' ? 'primary compact' : 'secondary compact', 'e72e', {preset: 'privacy'}) +
+      '<span class="preset-pair">' + button('Recomendado', 'setPlanPreset', preset === 'recommended' ? 'primary compact' : 'secondary compact', 'e73e', {preset: 'recommended'}) + helpBtn('preset:recommended', 'Perfil Recomendado') + '</span>' +
+      '<span class="preset-pair">' + button('Gaming', 'setPlanPreset', preset === 'gaming' ? 'primary compact' : 'secondary compact', 'e7fc', {preset: 'gaming'}) + helpBtn('preset:gaming', 'Perfil Gaming') + '</span>' +
+      '<span class="preset-pair">' + button('Privacidad', 'setPlanPreset', preset === 'privacy' ? 'primary compact' : 'secondary compact', 'e72e', {preset: 'privacy'}) + helpBtn('preset:privacy', 'Perfil Privacidad') + '</span>' +
       '</div>' +
-      '<label class="label-check"><input id="plan-runtimes" type="checkbox"' + (state.planDraft.installGamingRuntimes ? ' checked' : '') + '> Incluir Pack Gaming (DirectX, Visual C++ 2005–2022 y .NET 8)</label>' +
-      '<label class="label-check"><input id="plan-copy-exe" type="checkbox"' + (state.planDraft.copyExe ? ' checked' : '') + '> Copiar LapiFormateo.exe junto al archivo de resumen</label>' +
+      (presetInfo ? '<div class="preset-summary"><strong>' + h(presetLabels[preset] || preset) + ':</strong> ' + h(presetInfo.summary) + '</div>' : '') +
+      '<label class="label-check"><input id="plan-runtimes" type="checkbox"' + (state.planDraft.installGamingRuntimes ? ' checked' : '') + '> <span>Incluir Pack Gaming (DirectX, Visual C++ 2005–2022 y .NET 8)</span> ' + helpBtn('easy:plan-runtimes', 'Pack Gaming') + '</label>' +
+      '<label class="label-check"><input id="plan-copy-exe" type="checkbox"' + (state.planDraft.copyExe ? ' checked' : '') + '> <span>Copiar LapiFormateo.exe junto al archivo de resumen</span> ' + helpBtn('easy:plan-copy-exe', 'Copiar LapiFormateo.exe') + '</label>' +
       '<div class="actions">' + button('Elegir USB y guardar plan', 'savePlanToUsb', 'primary', 'e74e', {}, state.busy) + '</div></section>' +
       '<section class="panel stack"><h2>Qué se guarda en el plan</h2>' +
       '<div class="prep-list">' +
       '<div class="prep-item ok">' + icon('e73e') + '<span>Identificador único de este Windows (para detectar el formateo)</span></div>' +
       '<div class="prep-item ok">' + icon('e73e') + '<span>' + installedIds.length + ' programas del catálogo actualmente instalados</span></div>' +
-      '<div class="prep-item ok">' + icon('e73e') + '<span>Perfil Debloat: ' + h(preset) + (state.planDraft.installGamingRuntimes ? ' + Pack Gaming' : '') + '</span></div>' +
+      '<div class="prep-item ok">' + icon('e73e') + '<span>Perfil Debloat: ' + h(presetLabels[preset] || preset) + (state.planDraft.installGamingRuntimes ? ' + Pack Gaming' : '') + '</span></div>' +
       '<div class="prep-item ' + (state.planDraft.usbSavedPath || wiz?.planPath ? 'ok' : '') + '">' + icon(state.planDraft.usbSavedPath || wiz?.planPath ? 'e73e' : 'e88e') +
       '<span>' + h(state.planDraft.usbSavedPath || wiz?.planPath || 'Pendiente de guardar en el USB') + '</span></div>' +
       '</div><div class="actions end">' + button('← Anterior', 'easyStep', 'secondary', null, {step: '2'}) +
@@ -374,12 +384,12 @@ function easy() {
       '<p class="sub">Instalá drivers de tu placa ASUS, Windows Update o tu carpeta INF exportada.</p>' +
       '<div class="actions">' + button('Abrir Controladores', 'jumpAdv', 'secondary', 'e772', {target: 'drivers'}) + '</div></section>' +
 
-      '<section class="panel stack"><div class="step-head"><span class="step-badge">2</span><h2>Debloat y optimización</h2></div>' +
-      '<p class="sub">Perfil guardado: <strong>' + h(presetName) + '</strong> (telemetría, Copilot, Recall, Widgets y rendimiento).</p>' +
-      '<div class="actions">' + button('Aplicar perfil ' + presetName, 'easyRunDebloat', 'primary', 'e73e', {preset: presetName}, state.busy) +
+      '<section class="panel stack"><div class="step-head"><span class="step-badge">2</span><h2 class="title-with-help">Debloat y optimización ' + helpBtn('preset:' + presetName, 'Perfil ' + (presetLabels[presetName] || presetName)) + '</h2></div>' +
+      '<p class="sub">Perfil guardado: <strong>' + h(presetLabels[presetName] || presetName) + '</strong> (tocá <strong>?</strong> para ver exactamente qué cambios aplica).</p>' +
+      '<div class="actions">' + button('Aplicar perfil ' + (presetLabels[presetName] || presetName), 'easyRunDebloat', 'primary', 'e73e', {preset: presetName}, state.busy) +
       button('Personalizar', 'jumpAdv', 'secondary', 'e713', {target: 'windows'}) + '</div></section>' +
 
-      '<section class="panel stack"><div class="step-head"><span class="step-badge">3</span><h2>Programas y Librerías Gaming</h2></div>' +
+      '<section class="panel stack"><div class="step-head"><span class="step-badge">3</span><h2 class="title-with-help">Programas y Librerías Gaming ' + helpBtn('apps:preset-gaming', 'Pack Gaming') + '</h2></div>' +
       '<p class="sub">' + savedApps + ' programas recordados + DirectX, Visual C++ 2005–2022 y .NET 8.</p>' +
       '<div class="actions">' +
       (plan?.selectedApps?.length ? button('Reinstalar ' + plan.selectedApps.length + ' programas', 'easyInstallSavedApps', 'primary', 'e71d', {}, state.busy) : '') +
@@ -478,7 +488,7 @@ function backup() {
     state.local ? status(detectedCount + ' rutas detectadas', 'good') : '') +
     pathButton(state.backupPath && state.backupPath === state.hardware?.suggestedBackup ? 'Destino sugerido · disco separado' : 'Destino del respaldo', 'backupPath', state.backupPath, 'eda2') +
     '<div class="layout-row"><div class="actions">' + search('backup-filter', state.backupFilter, 'Buscar datos o aplicaciones') +
-    '<label class="label-check"><input id="show-missing" type="checkbox"' + (state.showMissing ? ' checked' : '') + '> Ver rutas sin datos</label></div><div class="actions">' +
+    '<label class="label-check"><input id="show-missing" type="checkbox"' + (state.showMissing ? ' checked' : '') + '> Ver rutas sin datos ' + helpBtn('backup:show-missing', 'Ver rutas sin datos') + '</label></div><div class="actions">' +
     button('Agregar carpeta', 'add', 'secondary', 'e710', {directory: 'true'}) + button('Agregar archivo', 'add', 'secondary', 'e8a5') + '</div></div>' +
     (groups.length > 2 ? chips(groupChips, state.backupGroup, 'backupGroup') : '') +
     table('Elementos para respaldar', ['Elemento', 'Ruta detectada', 'Estado'], rows,
@@ -505,7 +515,7 @@ function restore() {
     table('Elementos para restaurar', ['Elemento', 'Archivos', 'Destino', 'Acción'], rows,
       snap ? 'El respaldo no contiene elementos recuperables.' : 'No hay un respaldo abierto. Usá «Abrir respaldo» para cargar un respaldo.json.', 'restore') +
     (snap ? '<label class="label-check"><input id="replace" type="checkbox"' + (state.replace ? ' checked' : '') +
-      '> Reemplazar archivos distintos y guardar una copia anterior (.bak)</label>' : '') +
+      '> Reemplazar archivos distintos y guardar una copia anterior (.bak) ' + helpBtn('restore:replace', 'Reemplazar archivos distintos') + '</label>' : '') +
     (snap ? bar('restore', button('Verificar respaldo', 'verify', 'secondary', 'e73e', {job: 'true'}, state.busy) +
       jobButton('Restaurar selección', 'restore', 'primary', 'e777', 'restore')) : '');
 }
@@ -572,8 +582,8 @@ function drivers() {
         jobButton('Instalar selección', 'installUpdate', 'primary', 'e73e', 'updates', admin));
   } else {
     contents = adminBanner + '<div class="split-grid"><section class="panel feature-card"><div class="feature-card-head">' +
-      '<span class="feature-card-icon">' + icon('e896') + '</span><div class="stack"><h2>Exportar controladores</h2>' +
-      '<p class="sub">Guardá el almacén de controladores de terceros instalados en una unidad que vayas a conservar usando PnPUtil.</p></div></div><div class="actions">' +
+      '<span class="feature-card-icon">' + icon('e896') + '</span><div class="stack"><h2 class="title-with-help">Exportar controladores (opcional) ' + helpBtn('drivers:offline-export', 'Exportar controladores .inf') + '</h2>' +
+      '<p class="sub">Opcional: guardá copias .inf de los drivers ya instalados con PnPUtil. Si tenés internet, después de formatear suele convenir instalar drivers nuevos desde el fabricante o Windows Update.</p></div></div><div class="actions">' +
       button('Exportar drivers', 'exportDrivers', 'primary', 'e896', {job: 'true'}, !admin || state.busy) +
       '</div></section><section class="panel feature-card"><div class="feature-card-head">' +
       '<span class="feature-card-icon">' + icon('e8b7') + '</span><div class="stack"><h2>Recuperar controladores</h2>' +
@@ -663,7 +673,7 @@ function apps() {
         '<h3>' + h(grp) + '</h3>' + status(items.length + ' paquetes', '') +
         '</div><div class="tweak-grid">' + items.map(item =>
           '<label class="tweak-card"><span class="tweak-icon ' + tone + '">' + icon(glyph) + '</span>' +
-          '<span class="tweak-body"><strong>' + h(item.name) + '</strong><small>' + h(item.description) + '</small>' +
+          '<span class="tweak-body"><span class="tweak-title-row"><strong>' + h(item.name) + '</strong>' + helpBtn('runtime:' + item.id, item.name, item.name, item.description) + '</span><small>' + h(item.description) + '</small>' +
           '<span class="tweak-meta">' + status(item.id, '') + (item.gamingPack ? status('Pack Gaming', 'accent') : '') + '</span></span>' +
           '<span class="tweak-check">' + pick('runtimes', item.id, item.name) + '</span></label>'
         ).join('') + '</div></section>';
@@ -671,11 +681,11 @@ function apps() {
 
     content = '<div class="layout-row"><div class="actions">' +
       '<span class="sub">Selección rápida:</span>' +
-      button('Pack Gaming completo', 'presetRuntimes', 'secondary compact', 'e7fc', {preset: 'gaming'}) +
+      '<span class="preset-pair">' + button('Pack Gaming completo', 'presetRuntimes', 'secondary compact', 'e7fc', {preset: 'gaming'}) + helpBtn('apps:preset-gaming', 'Pack Gaming completo') + '</span>' +
       button('Todos los Visual C++', 'presetRuntimes', 'secondary compact', 'e943', {preset: 'vc'}) +
       button('Todos los .NET', 'presetRuntimes', 'secondary compact', 'e756', {preset: 'dotnet'}) +
       '</div><div class="actions">' +
-      button('Habilitar .NET Framework 3.5', 'enableNetFx3', 'secondary compact', 'e72e', {}, !admin || state.busy) +
+      '<span class="preset-pair">' + button('Habilitar .NET Framework 3.5', 'enableNetFx3', 'secondary compact', 'e72e', {}, !admin || state.busy) + helpBtn('apps:netfx3', '.NET Framework 3.5') + '</span>' +
       '</div></div>' +
       cardsHtml +
       bar('runtimes', jobButton('Instalar librerías seleccionadas', 'installRuntimes', 'primary', 'e896', 'runtimes'));
@@ -694,7 +704,7 @@ function apps() {
     content = '<div class="layout-row">' + search('installed-filter', state.installedFilter, 'Buscar programa instalado') +
       '<div class="actions">' +
       button('Actualizar lista', 'refreshInstalled', 'secondary', 'e72c', {}, state.busy) +
-      button('Limpiar temporales y shaders', 'cleanTemp', 'primary', 'e74d', {}, state.busy) +
+      '<span class="preset-pair">' + button('Limpiar temporales y shaders', 'cleanTemp', 'primary', 'e74d', {}, state.busy) + helpBtn('apps:cleanTemp', 'Limpiar temporales y shaders') + '</span>' +
       '</div></div>' + rowsHtml;
   }
 
@@ -730,7 +740,7 @@ function usb() {
     const u = state.unattend;
     const opt = (key, glyph, title, desc) =>
       '<label class="option-card"><span class="option-icon">' + icon(glyph) + '</span>' +
-      '<span><strong>' + h(title) + '</strong><small>' + h(desc) + '</small></span>' +
+      '<span class="option-body"><span class="option-head"><strong>' + h(title) + '</strong>' + helpBtn('unattend:' + key, title, title, desc) + '</span><small>' + h(desc) + '</small></span>' +
       '<input type="checkbox" data-unattend="' + key + '"' + (u[key] ? ' checked' : '') + '></label>';
 
     const winCards = '<div class="os-grid">' + winList.map(w => {
@@ -773,7 +783,7 @@ function usb() {
       opt('classicExplorer', 'e8b7', 'Explorador clásico', 'Menú Win10 + extensiones visibles.') +
       opt('copyAppToUsb', 'e896', 'Incluir LapiFormateo.exe', 'Copia la app al pendrive USB.') +
       '</div>' +
-      '<div class="field-row"><label class="sub" for="usb-local-user">Usuario local automático (opcional):</label>' +
+      '<div class="field-row"><label class="sub title-with-help" for="usb-local-user">Usuario local automático (opcional): ' + helpBtn('unattend:localUser', 'Usuario local automático') + '</label>' +
       '<input type="text" id="usb-local-user" class="text-input" maxlength="20" placeholder="Dejar vacío para elegir al instalar" value="' + h(u.localUser) + '"></div>' +
       '</section>' +
       '<section class="panel stack"><div class="layout-row"><div class="step-head"><span class="step-badge">3</span><h2>Unidad USB destino</h2></div>' +
@@ -867,7 +877,7 @@ function windows() {
         '</div><div class="tweak-grid">' + items.map(item => {
           const disabled = item.requiresAdmin && !admin;
           return '<label class="tweak-card"><span class="tweak-icon ' + (item.active ? 'good' : tone) + '">' + icon(glyph) + '</span>' +
-            '<span class="tweak-body"><strong>' + h(item.label) + '</strong><small>' + h(item.description) + '</small>' +
+            '<span class="tweak-body"><span class="tweak-title-row"><strong>' + h(item.label) + '</strong>' + helpBtn('debloat:' + item.id, item.label, item.label, item.description) + '</span><small>' + h(item.description) + '</small>' +
             '<span class="tweak-meta">' + status(item.active ? 'Aplicado' : 'Por defecto', item.active ? 'good' : '') +
             (item.requiresAdmin && !admin ? status('Admin', 'warn') : '') + '</span></span>' +
             '<span class="tweak-check">' + pick('debloat', item.id, item.label, disabled) + '</span></label>';
@@ -879,9 +889,9 @@ function windows() {
         button('Abrir como administrador', 'elevate', 'primary compact', 'e72e', {}, state.busy) + '</div>' : '') +
       '<div class="layout-row"><div class="actions">' +
       '<span class="sub">Perfiles:</span>' +
-      button('Recomendado', 'presetDebloat', 'secondary compact', 'e73e', {preset: 'recommended'}) +
-      button('Gaming', 'presetDebloat', 'secondary compact', 'e7fc', {preset: 'gaming'}) +
-      button('Privacidad', 'presetDebloat', 'secondary compact', 'e72e', {preset: 'privacy'}) +
+      '<span class="preset-pair">' + button('Recomendado', 'presetDebloat', 'secondary compact', 'e73e', {preset: 'recommended'}) + helpBtn('preset:recommended', 'Perfil Recomendado') + '</span>' +
+      '<span class="preset-pair">' + button('Gaming', 'presetDebloat', 'secondary compact', 'e7fc', {preset: 'gaming'}) + helpBtn('preset:gaming', 'Perfil Gaming') + '</span>' +
+      '<span class="preset-pair">' + button('Privacidad', 'presetDebloat', 'secondary compact', 'e72e', {preset: 'privacy'}) + helpBtn('preset:privacy', 'Perfil Privacidad') + '</span>' +
       '</div><div class="actions">' +
       button('Punto de restauración', 'restorePoint', 'secondary compact', 'e81c', {}, !admin || state.busy) +
       '</div></div>' +
@@ -905,7 +915,7 @@ function windows() {
   } else {
     const tweakCards = !state.local && !state.errors.local ? skeleton(3) : '<div class="tweak-grid">' + tweakItems.map(item =>
       '<label class="tweak-card"><span class="tweak-icon ' + (item.active ? 'good' : 'info') + '">' + icon('e713') + '</span>' +
-      '<span class="tweak-body"><strong>' + h(item.label) + '</strong><small>' + h(item.description) + '</small>' +
+      '<span class="tweak-body"><span class="tweak-title-row"><strong>' + h(item.label) + '</strong>' + helpBtn('tweak:' + item.id, item.label, item.label, item.description) + '</span><small>' + h(item.description) + '</small>' +
       '<span class="tweak-meta">' + status(item.active ? 'Activo' : 'Sin aplicar', item.active ? 'good' : '') + '</span></span>' +
       '<span class="tweak-check">' + pick('tweaks', item.id, item.label) + '</span></label>'
     ).join('') + '</div>';
@@ -1034,6 +1044,16 @@ function confirmAction(title, copy, action = 'Confirmar', danger = false) {
   return new Promise(resolve => dialog.addEventListener('close', () => resolve(dialog.returnValue === 'ok'), {once: true}));
 }
 
+function showHelp(key, fallbackTitle = '', fallbackDesc = '') {
+  const info = resolveHelp(key, fallbackTitle, fallbackDesc);
+  $('help-title').textContent = info.title;
+  $('help-body').innerHTML =
+    '<p class="help-summary">' + h(info.summary) + '</p>' +
+    (info.points?.length ? '<ul class="help-list">' + info.points.map(p => '<li>' + h(p) + '</li>').join('') + '</ul>' : '') +
+    (info.tech ? '<div class="help-tech">' + h(info.tech) + '</div>' : '');
+  $('help-dialog').showModal();
+}
+
 function chooseArch(name, hasDual) {
   if (!hasDual) return Promise.resolve('');
   const dialog = $('arch-dialog');
@@ -1116,6 +1136,7 @@ function report(result, good) {
 
 async function runAction(action, data) {
   switch (action) {
+    case 'showHelp': return showHelp(data.key, data.title, data.desc);
     case 'scan': return scan();
     case 'setMode':
       state.mode = data.mode;
@@ -1507,6 +1528,11 @@ bridge?.addEventListener('message', ({data}) => {
 
 document.addEventListener('click', event => {
   const target = event.target.closest('button');
+  if (target?.dataset.action === 'showHelp') {
+    event.preventDefault();
+    event.stopPropagation();
+    return runAction('showHelp', target.dataset);
+  }
   if (target?.dataset.page) return navigate(target.dataset.page, target.dataset.tab);
   if (target?.dataset.action) return runAction(target.dataset.action, target.dataset).catch(error => toast(error.message, true));
 

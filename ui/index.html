@@ -39,7 +39,7 @@
       </span>
       <span class="brand-copy">
         <span class="brand-name">LapiFormateo</span>
-        <small>v2.2.0 · Rust</small>
+        <small>v2.3.0 · Rust</small>
       </span>
     </button>
     <div class="mode-switch" role="group" aria-label="Modo de interfaz">
@@ -96,6 +96,18 @@
         <button class="button secondary" value="cancel">Cancelar</button>
         <button class="button secondary" value="x86">32 bits (x86)</button>
         <button class="button primary" value="x64" autofocus>64 bits (x64)</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="help-dialog" aria-labelledby="help-title" aria-describedby="help-body">
+    <form method="dialog">
+      <div class="dialog-head">
+        <div class="dialog-glyph info" aria-hidden="true">?</div>
+        <h2 id="help-title"></h2>
+      </div>
+      <div id="help-body" class="help-body"></div>
+      <div class="actions end">
+        <button class="button primary" value="ok" autofocus>Entendido</button>
       </div>
     </form>
   </dialog>
