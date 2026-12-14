@@ -216,7 +216,8 @@ fn dispatch(
                 "inbox": inbox.iter().map(|a| json!({ "id": a.package, "label": a.label })).collect::<Vec<_>>(),
                 "apps": apps.iter().map(|a| json!({
                     "id": a.id, "name": a.name, "group": a.group,
-                    "source": format!("{:?}", a.source), "portable": a.portable
+                    "source": format!("{:?}", a.source), "portable": a.portable,
+                    "description": a.description
                 })).collect::<Vec<_>>(),
                 "runtimes": runtimes.iter().map(|r| json!({
                     "id": r.id, "name": r.name, "group": r.group,

@@ -1,6 +1,6 @@
 [package]
 name = "lapiformateo"
-version = "2.3.0"
+version = "2.4.0"
 edition = "2021"
 description = "Utilidad portable en Rust para Windows x64: respaldo SHA-256, USB booteable Windows/Linux con debloat, drivers, programas, runtimes, actualizaciones automáticas y optimización."
 

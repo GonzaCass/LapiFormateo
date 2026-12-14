@@ -634,14 +634,21 @@ function apps() {
         : state.appGroup === 'installed' ? Boolean(version?.installed)
         : state.appGroup === 'updates' ? hasUpdate(version)
         : item.group === state.appGroup;
-      return matchGroup && (item.name + ' ' + item.group + ' ' + item.id).toLowerCase().includes(query);
+      return matchGroup && (item.name + ' ' + item.group + ' ' + item.id + ' ' + (item.description || '')).toLowerCase().includes(query);
     }).map(item => {
       const version = state.versions?.[item.id];
       const updatable = hasUpdate(version);
-      const channelTone = item.portable ? 'accent' : item.source === 'GitHub' ? 'info' : '';
+      const channelTone = item.portable ? 'accent' : (item.source === 'GitHub' || item.source === 'FormAI') ? 'info' : '';
+      const channelLabel = item.source === 'FormAI'
+        ? (item.portable ? 'FormAI · portable' : 'FormAI · SHA-256')
+        : item.portable ? 'GitHub · portable'
+        : item.source === 'Official' ? 'Sitio oficial'
+        : item.source === 'Store' ? 'Microsoft Store'
+        : item.source;
+      const caption = item.description ? (item.group + ' · ' + item.description) : item.group;
       return row('apps', item.id, item.name, [
-        rowLabel(item.name, item.group, identityMark(programs[item.id], 'e71d')),
-        status(item.portable ? 'GitHub · portable' : item.source === 'Official' ? 'Sitio oficial' : item.source === 'Store' ? 'Microsoft Store' : item.source, channelTone),
+        rowLabel(item.name, caption, identityMark(programs[item.id], item.source === 'FormAI' ? 'e943' : 'e71d')),
+        status(channelLabel, channelTone),
         version?.installed ? status(version.installed, updatable ? 'warn' : 'good') : '<span class="sub">' + (state.versions ? 'Sin detectar' : '…') + '</span>',
         '<div class="actions">' + (updatable ? status(version.latest, 'info') : '<span>' + h(version?.latest || (item.source === 'Official' || item.source === 'Store' ? 'Canal estable' : state.versions ? '—' : '…')) + '</span>') + '</div>',
         button('Sitio', 'open', 'ghost compact', 'e8a7', {link: 'vendor', id: item.id})
