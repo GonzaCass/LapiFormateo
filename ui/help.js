@@ -10,7 +10,7 @@ export const helpCatalog = {
       'Servicios: detiene DiagTrack, WerSvc (Informe de Errores) y MapsBroker. No toca Windows Update ni Microsoft Store.',
       'Interfaz: activa el menú contextual clásico de Windows 10 y el botón «Finalizar tarea» en la barra de tareas.'
     ],
-    tech: 'Incluye 15 reglas seguras. No desactiva hibernación, SysMain ni apps UWP en 2.º plano. Todo es 100 % reversible desde Ajustar Windows.'
+    tech: 'Incluye 16 reglas seguras. No desactiva hibernación, SysMain ni apps UWP en 2.º plano. Todo es 100 % reversible desde Ajustar Windows.'
   },
   'preset:gaming': {
     title: 'Perfil Debloat: Gaming',
@@ -22,7 +22,7 @@ export const helpCatalog = {
       'Desactiva Hibernación (powercfg /h off): elimina hiberfil.sys y libera varios GB del SSD sin afectar el modo Suspensión.',
       'Desactiva SysMain (Superfetch): evita lecturas/escrituras innecesarias en SSD NVMe.'
     ],
-    tech: 'Incluye 18 reglas (todas menos «Historial de actividad»). Recomendado para PCs de escritorio con SSD/NVMe. Reversible en cualquier momento.'
+    tech: 'Incluye 19 reglas (todas menos «Historial de actividad»). Recomendado para PCs de escritorio con SSD/NVMe. Reversible en cualquier momento.'
   },
   'preset:privacy': {
     title: 'Perfil Debloat: Privacidad',

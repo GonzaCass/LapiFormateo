@@ -203,3 +203,55 @@ impl PathEqIgnoreCase for PathBuf {
         self.to_string_lossy().eq_ignore_ascii_case(&other.to_string_lossy())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bios_guide_matches_major_brands() {
+        assert_eq!(bios_guide_for("ASUSTeK COMPUTER INC.", "TUF GAMING X870-PLUS WIFI").boot_key, "F8");
+        assert_eq!(bios_guide_for("Micro-Star International", "MAG B650").boot_key, "F11");
+        assert_eq!(bios_guide_for("Gigabyte Technology", "AORUS ELITE").boot_key, "F12");
+        assert_eq!(bios_guide_for("ASRock", "B650M Pro RS").boot_key, "F11");
+        assert_eq!(bios_guide_for("HP", "Victus 16").boot_key, "F9");
+        assert_eq!(bios_guide_for("Unknown Corp", "Custom Board").brand, "Genérico / UEFI");
+    }
+
+    #[test]
+    fn save_plan_and_post_format_detection_simulation() {
+        let dir = std::env::temp_dir().join(format!("lapi-plan-test-{}", uuid::Uuid::new_v4().simple()));
+        let mut folders = HashMap::new();
+        folders.insert("desktop".into(), r"D:\Gonza\Desktop".into());
+        let plan = FormatPlan {
+            version: 1,
+            created_at: String::new(),
+            source_board: "TUF GAMING X870-PLUS WIFI".into(),
+            source_os: "Windows 11 Pro".into(),
+            machine_guid: "OLD-MACHINE-GUID-0001".into(),
+            backup_manifest: Some(r"D:\PostFormateo\Respaldos\respaldo.json".into()),
+            drivers_dir: None,
+            debloat_preset: "gaming".into(),
+            selected_apps: vec!["Discord.Discord".into(), "Valve.Steam".into()],
+            install_gaming_runtimes: true,
+            folder_base: Some(r"D:\".into()),
+            user_folders: folders,
+            completed_post_steps: vec![],
+        };
+        let saved = save_plan(&dir, plan, false, &|_| {}).unwrap();
+        assert!(saved.exists());
+        let raw = fs::read_to_string(&saved).unwrap();
+        let parsed: FormatPlan = serde_json::from_str(&raw).unwrap();
+        assert_eq!(parsed.debloat_preset, "gaming");
+        assert_eq!(parsed.user_folders.get("desktop").map(String::as_str), Some(r"D:\Gonza\Desktop"));
+        assert!(!parsed.created_at.is_empty());
+
+        // Simulated GUID comparison: same GUID -> pre-format, different GUID -> post-format detected
+        let same_guid = !parsed.machine_guid.eq_ignore_ascii_case("OLD-MACHINE-GUID-0001");
+        let diff_guid = !parsed.machine_guid.eq_ignore_ascii_case("NEW-MACHINE-GUID-9999");
+        assert!(!same_guid);
+        assert!(diff_guid);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

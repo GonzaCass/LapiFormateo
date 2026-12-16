@@ -37,7 +37,7 @@ const pages = {
 };
 const sets = Object.fromEntries(['backup', 'restore', 'folders', 'asus', 'updates', 'apps', 'inbox', 'tweaks', 'debloat', 'runtimes'].map(key => [key, new Set()]));
 const state = {
-  mode: 'easy', easyStep: 1, biosBrand: null,
+  mode: 'easy', easyStep: 1, returnEasyStep: null, biosBrand: null,
   page: 'easy', tab: 'asus', windowsTab: 'debloat', usbTab: 'windows', appsTab: 'catalog', busy: false, scan: false, first: true,
   local: null, hardware: null, versions: null, inbox: null, asus: null, updates: null, installedApps: null,
   errors: {}, backupPath: '', folderPath: '', downloads: '', backupFilter: '', backupGroup: 'all',
@@ -234,6 +234,12 @@ function markPage() {
     upd.hidden = !state.selfUpdate?.available;
     if (state.selfUpdate?.available) upd.innerHTML = icon('e896') + ' Actualizar a ' + h(state.selfUpdate.latest);
   }
+  const retEasy = $('return-easy-btn');
+  if (retEasy) {
+    const showRet = state.mode === 'advanced' && state.returnEasyStep != null;
+    retEasy.hidden = !showRet;
+    if (showRet) retEasy.innerHTML = icon('e72b') + ' Volver al Modo Fácil (Paso ' + state.returnEasyStep + ')';
+  }
   $('rail-status').textContent = state.scan ? 'Escaneo en curso' : state.hardware?.os || 'Detección sin conexión';
   $('rail-sub').textContent = state.scan ? 'Leyendo hardware y catálogos…' :
     state.hardware ? ('Build ' + state.hardware.build + (state.local?.admin ? ' · Admin' : '')) : 'Listo para explorar';
@@ -418,6 +424,8 @@ function easy() {
   } else {
     const savedApps = plan?.selectedApps?.length || installedIds.length;
     const presetName = plan?.debloatPreset || state.planDraft.debloatPreset;
+    const admin = Boolean(state.local?.admin);
+    const savedFolderNote = plan?.folderBase ? ' Carpetas anteriores recordadas en ' + plan.folderBase + '.' : '';
     body = '<div class="tweak-grid">' +
       '<section class="panel stack"><div class="step-head"><span class="step-badge">1</span><h2>Controladores</h2></div>' +
       '<p class="sub">Instalá drivers de tu placa ASUS, Windows Update o tu carpeta INF exportada.</p>' +
@@ -425,7 +433,10 @@ function easy() {
 
       '<section class="panel stack"><div class="step-head"><span class="step-badge">2</span><h2 class="title-with-help">Debloat y optimización ' + helpBtn('preset:' + presetName, 'Perfil ' + (presetLabels[presetName] || presetName)) + '</h2></div>' +
       '<p class="sub">Perfil guardado: <strong>' + h(presetLabels[presetName] || presetName) + '</strong> (tocá <strong>?</strong> para ver exactamente qué cambios aplica).</p>' +
-      '<div class="actions">' + button('Aplicar perfil ' + (presetLabels[presetName] || presetName), 'easyRunDebloat', 'primary', 'e73e', {preset: presetName}, state.busy) +
+      (!admin ? '<div>' + status('Abrí como Admin para aplicar el perfil completo', 'warn') + '</div>' : '') +
+      '<div class="actions">' +
+      (!admin ? button('Abrir como administrador', 'elevate', 'secondary compact', 'e72e', {}, state.busy) : '') +
+      button('Aplicar perfil ' + (presetLabels[presetName] || presetName), 'easyRunDebloat', 'primary', 'e73e', {preset: presetName}, state.busy) +
       button('Personalizar', 'jumpAdv', 'secondary', 'e713', {target: 'windows'}) + '</div></section>' +
 
       '<section class="panel stack"><div class="step-head"><span class="step-badge">3</span><h2 class="title-with-help">Programas y Librerías Gaming ' + helpBtn('apps:preset-gaming', 'Pack Gaming') + '</h2></div>' +
@@ -436,7 +447,7 @@ function easy() {
       button('Ver catálogo', 'jumpAdv', 'ghost', null, {target: 'apps'}) + '</div></section>' +
 
       '<section class="panel stack"><div class="step-head"><span class="step-badge">4</span><h2>Restaurar respaldo y carpetas</h2></div>' +
-      '<p class="sub">Verificá el SHA-256 de tu copia, restaurá tus datos y reubicá Escritorio / Descargas / Documentos.</p>' +
+      '<p class="sub">Verificá el SHA-256 de tu copia, restaurá tus datos y reubicá Escritorio / Descargas / Documentos.' + h(savedFolderNote) + '</p>' +
       '<div class="actions">' + button('Restaurar respaldo', 'jumpAdv', 'primary', 'e777', {target: 'restore'}) +
       button('Carpetas de usuario', 'jumpAdv', 'secondary', 'e8b7', {target: 'folders'}) + '</div></section>' +
       '</div>';
@@ -1178,6 +1189,9 @@ async function scan() {
     state.mode = 'easy';
     state.page = 'easy';
     state.easyStep = 5;
+    if (state.wizard.plan?.folderBase && !state.folderPath) {
+      state.folderPath = state.wizard.plan.folderBase;
+    }
     if (state.wizard.plan?.backupManifest && !state.snapshot) {
       call('loadSnapshot', {path: state.wizard.plan.backupManifest}).then(s => { if (s) { state.snapshot = s; render(); } }).catch(() => {});
     }
@@ -1212,16 +1226,25 @@ async function runAction(action, data) {
     case 'scan': return scan();
     case 'setMode':
       state.mode = data.mode;
+      state.returnEasyStep = null;
       state.page = data.mode === 'easy' ? 'easy' : 'home';
       return render();
     case 'easyStep':
       state.mode = 'easy';
+      state.returnEasyStep = null;
       state.page = 'easy';
       state.easyStep = Number(data.step);
       return render();
     case 'jumpAdv':
+      if (state.mode === 'easy') state.returnEasyStep = state.easyStep;
       state.mode = 'advanced';
       return navigate(data.target, data.tab);
+    case 'returnEasy':
+      state.mode = 'easy';
+      state.page = 'easy';
+      if (state.returnEasyStep != null) state.easyStep = state.returnEasyStep;
+      state.returnEasyStep = null;
+      return render();
     case 'setBiosBrand':
       state.biosBrand = data.brand;
       return render();

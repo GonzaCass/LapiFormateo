@@ -458,3 +458,45 @@ Clear-Disk -Number $num -RemoveData -RemoveOEM -Confirm:$false -ErrorAction Sile
     log(format!("¡USB booteable grabado! ({} MB escritos en {}).", written / (1024 * 1024), target.friendly_name));
     Ok(target.friendly_name)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn windows_and_linux_catalogs_are_valid() {
+        let wins = windows_versions();
+        assert!(wins.len() >= 9);
+        for w in &wins {
+            assert!(w.url.starts_with("https://"), "URL inválida: {}", w.url);
+        }
+        assert!(url_for_arch("https://archive.org/search?query=windows+7+sp1+iso", Some("x64")).ends_with("+64+bit"));
+        assert!(url_for_arch("https://archive.org/search?query=windows+7+sp1+iso", Some("x86")).ends_with("+32+bit"));
+
+        let distros = linux_distros();
+        assert!(distros.len() >= 10);
+        for d in &distros {
+            assert!(d.url.starts_with("https://"), "URL inválida: {}", d.url);
+        }
+    }
+
+    #[test]
+    fn export_unattend_generates_xml_and_scripts() {
+        let dir = std::env::temp_dir().join(format!("lapi-unattend-test-{}", uuid::Uuid::new_v4().simple()));
+        let opts = UnattendOptions {
+            local_user: "Gonza".into(),
+            ..UnattendOptions::default()
+        };
+        let out_dir = export_unattend(&dir, &opts, &|_| {}).unwrap();
+        let xml_path = out_dir.join("autounattend.xml");
+        assert!(xml_path.exists());
+        let xml = fs::read_to_string(&xml_path).unwrap();
+        assert!(xml.contains("<unattend"));
+        assert!(xml.contains("BypassTPMCheck"));
+        assert!(xml.contains("BypassNRO"));
+        assert!(xml.contains("<Name>Gonza</Name>"));
+        assert!(out_dir.join(r"LapiFormateo\debloat-oobe.ps1").exists());
+        assert!(out_dir.join(r"LapiFormateo\debloat-user.ps1").exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

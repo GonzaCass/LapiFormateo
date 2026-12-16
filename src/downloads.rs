@@ -561,3 +561,25 @@ pub fn process_packages(
     }
     errors
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    #[test]
+    fn app_catalog_has_unique_ids_and_valid_urls() {
+        let items = catalog();
+        assert!(items.len() >= 110, "Esperados >= 110 programas, actual: {}", items.len());
+        let mut seen = HashSet::new();
+        for item in &items {
+            assert!(seen.insert(item.id), "ID duplicado en catálogo: {}", item.id);
+            assert!(item.page.starts_with("https://"), "URL inválida en {}: {}", item.id, item.page);
+            if let Some(pat) = item.asset_regex {
+                Regex::new(pat).expect("Regex inválido en catálogo");
+            }
+        }
+        let formai_count = items.iter().filter(|i| i.source == PackageSource::FormAI).count();
+        assert_eq!(formai_count, 47);
+    }
+}

@@ -436,3 +436,27 @@ pub fn apply_user_tweaks(ids: &[String], revert: bool, log: &dyn Fn(String)) -> 
     }
     errors
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn debloat_rules_presets_and_tweaks_are_consistent() {
+        let all = rules();
+        assert_eq!(all.len(), 20);
+        let rec = all.iter().filter(|r| r.presets.contains(&"recommended")).count();
+        let gam = all.iter().filter(|r| r.presets.contains(&"gaming")).count();
+        let pri = all.iter().filter(|r| r.presets.contains(&"privacy")).count();
+        assert_eq!(rec, 16);
+        assert_eq!(gam, 19);
+        assert_eq!(pri, 11);
+
+        let mut ids = HashSet::new();
+        for r in &all {
+            assert!(ids.insert(r.id), "Regla duplicada: {}", r.id);
+        }
+        assert_eq!(inbox_apps().len(), 24);
+        assert_eq!(user_tweaks().len(), 6);
+    }
+}
