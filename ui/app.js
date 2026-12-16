@@ -265,6 +265,43 @@ function detectedBrandKey() {
   return 'ASUS';
 }
 
+function folderDiagnosisCard(compact = false) {
+  const sum = state.local?.folderSummary;
+  const folders = state.local?.folders || [];
+  if (!sum || !folders.length) return '';
+
+  let badge, summaryText;
+  if (sum.layout === 'all_separate') {
+    badge = status('Todas en otro disco (' + sum.separateDrives.join(', ') + ')', 'good');
+    summaryText = 'Tus ' + sum.separateCount + ' carpetas de usuario ya viven fuera de ' + sum.systemDrive + '. Al formatear ' + sum.systemDrive + ' quedan intactas: solo necesitás respaldar tus programas y configuraciones.';
+  } else if (sum.layout === 'partial_separate') {
+    badge = status(sum.separateCount + ' en otro disco · ' + sum.systemCount + ' en ' + sum.systemDrive, 'warn');
+    summaryText = 'Tenés ' + sum.separateCount + ' carpeta(s) a salvo en ' + sum.separateDrives.join(', ') + ', pero ' + sum.systemCount + ' siguen en ' + sum.systemDrive + ' (se borran al formatear).';
+  } else {
+    badge = status('Todas en ' + sum.systemDrive + ' (se formatea)', 'warn');
+    summaryText = 'Todas tus carpetas de usuario están actualmente en ' + sum.systemDrive + '. Marcá las que quieras conservar antes de formatear.';
+  }
+
+  const chipsHtml = folders.map(f => {
+    const cls = f.cloud ? 'cloud' : f.onSystemDrive ? 'sys' : 'safe';
+    const tag = f.cloud ? 'OneDrive' : (f.drive || sum.systemDrive);
+    return '<span class="diag-chip ' + cls + '">' + icon(f.cloud ? 'e753' : f.onSystemDrive ? 'e7ba' : 'e73e') +
+      '<strong>' + h(f.label) + '</strong><span>' + h(tag) + '</span></span>';
+  }).join('');
+
+  const useDriveBtn = sum.suggestedBackupOnFoldersDrive && state.backupPath !== sum.suggestedBackupOnFoldersDrive
+    ? button('Guardar respaldo en ' + sum.primarySeparateDrive, 'useFolderDrive', 'secondary compact', 'eda2', {path: sum.suggestedBackupOnFoldersDrive})
+    : (sum.suggestedBackupOnFoldersDrive && state.backupPath === sum.suggestedBackupOnFoldersDrive
+        ? status('Destino ya en ' + sum.primarySeparateDrive, 'good') : '');
+
+  return '<section class="panel diag-panel"><div class="layout-row"><div class="title-with-help"><strong>Configuración actual de carpetas de usuario</strong> ' +
+    helpBtn('backup:diagnosis', 'Diagnóstico de carpetas') + '</div>' + badge + '</div>' +
+    '<p class="sub">' + h(summaryText) + (sum.cloudCount ? ' (' + sum.cloudCount + ' administrada(s) por OneDrive).' : '') + '</p>' +
+    '<div class="diag-grid">' + chipsHtml + '</div>' +
+    (!compact && useDriveBtn ? '<div class="actions">' + useDriveBtn + '</div>' : '') +
+    '</section>';
+}
+
 function easy() {
   const step = state.easyStep;
   const wiz = state.wizard;
@@ -302,9 +339,11 @@ function easy() {
       '<div class="prep-item ' + (state.iso ? 'ok' : '') + '">' + icon(state.iso ? 'e73e' : 'e958') + '<span>' + (state.iso ? 'ISO lista: ' + h(state.iso.name) : 'Elegí la ISO desde la herramienta de USB') + '</span></div>' +
       '</div><div class="actions end">' + button('Siguiente: Respaldo →', 'easyStep', 'primary', null, {step: '2'}) + '</div></section></div>';
   } else if (step === 2) {
-    body = '<div class="split-grid">' +
+    const sum = state.local?.folderSummary;
+    const onSysCount = (state.local?.backup || []).filter(t => t.present && t.onSystemDrive).length;
+    body = folderDiagnosisCard(false) + '<div class="split-grid">' +
       '<section class="panel stack"><div class="step-head"><span class="step-badge">2</span><h2>Hacé el respaldo antes de borrar</h2></div>' +
-      '<p class="sub">Detectamos <strong>' + dataCount + ' rutas con datos</strong> (navegadores, chats IA, OBS, 3D, periféricos, HYTE Nexus, juegos de ritmo, etc.). Guardalo en un disco separado o en el USB.</p>' +
+      '<p class="sub">Detectamos <strong>' + dataCount + ' rutas con datos</strong> (' + onSysCount + ' en ' + h(sum?.systemDrive || 'C:\\') + '). Elegí exactamente qué querés guardar (navegadores, chats IA, SSH/dev, OBS, 3D, periféricos, juegos y carpetas en ' + h(sum?.systemDrive || 'C:\\') + ').</p>' +
       '<div class="actions">' +
       button('Ir a Crear respaldo (SHA-256)', 'jumpAdv', 'primary', 'e8b7', {target: 'backup'}) +
       '</div>' +
@@ -314,7 +353,7 @@ function easy() {
       '</section>' +
       '<section class="panel stack"><h2>Resumen de respaldo</h2>' +
       '<div class="prep-list">' +
-      '<div class="prep-item ' + (state.backupPath ? 'ok' : '') + '">' + icon('eda2') + '<span>Destino sugerido: ' + h(state.backupPath || 'Elegí otro disco') + '</span></div>' +
+      '<div class="prep-item ' + (state.backupPath ? 'ok' : '') + '">' + icon('eda2') + '<span>Destino elegido: ' + h(state.backupPath || 'Elegí otro disco') + '</span></div>' +
       '<div class="prep-item ' + (state.snapshot ? 'ok' : '') + '">' + icon(state.snapshot ? 'e73e' : 'e8b7') + '<span>' + (state.snapshot ? 'Respaldo listo (' + number.format(state.snapshot.files) + ' archivos)' : 'Todavía no creaste el respaldo en esta sesión') + '</span></div>' +
       '</div><div class="actions end">' + button('← Anterior', 'easyStep', 'secondary', null, {step: '1'}) +
       button('Siguiente: Plan al USB →', 'easyStep', 'primary', null, {step: '3'}) + '</div></section></div>';
@@ -478,15 +517,36 @@ function backup() {
   const rows = baseVisible.filter(item =>
     (state.backupGroup === 'all' || item.group === state.backupGroup) &&
     [item.label, item.group, item.path].join(' ').toLowerCase().includes(query)
-  ).map(item => row('backup', item.id, item.label, [
-    rowLabel(item.label, item.group, identityMark(backupIcons[item.id], item.custom ? 'e8a5' : 'e8b7')), pathText(item.path),
-    item.running.length ? status('En uso (' + item.running.join(', ') + ')', 'warn') : status(item.present ? 'Detectada' : 'Sin datos', item.present ? 'good' : '')
-  ], !item.present));
+  ).map(item => {
+    const locPill = !item.present
+      ? status('Sin datos', '')
+      : item.running.length
+        ? status('En uso (' + item.running.join(', ') + ')', 'warn')
+        : (!item.onSystemDrive && item.drive)
+          ? status('A salvo en ' + item.drive, 'info')
+          : (item.group === 'Archivos personales')
+            ? status('En ' + (item.drive || 'C:\\') + ' (se formatea)', 'warn')
+            : status('Detectada', 'good');
+    return row('backup', item.id, item.label, [
+      rowLabel(item.label, item.group, identityMark(backupIcons[item.id], item.custom ? 'e8a5' : 'e8b7')),
+      pathText(item.path),
+      locPill
+    ], !item.present);
+  });
 
   const detectedCount = allItems.filter(i => i.present).length;
-  return heading('Crear respaldo', 'Elegí qué guardar. La app detecta las rutas de tus chats, navegadores y aplicaciones.',
+  return heading('Crear respaldo', 'Revisá dónde están tus carpetas actuales, elegí el disco destino y marcá exactamente qué querés guardar.',
     state.local ? status(detectedCount + ' rutas detectadas', 'good') : '') +
+    folderDiagnosisCard(false) +
     pathButton(state.backupPath && state.backupPath === state.hardware?.suggestedBackup ? 'Destino sugerido · disco separado' : 'Destino del respaldo', 'backupPath', state.backupPath, 'eda2') +
+    '<div class="layout-row"><div class="actions">' +
+    '<span class="sub">¿Qué querés guardar?:</span>' +
+    '<span class="preset-pair">' + button('Todo lo de C:\\', 'presetBackup', 'secondary compact', 'e73e', {preset: 'safe'}) + helpBtn('backup:preset-safe', 'Todo lo de C:\\') + '</span>' +
+    button('Esencial (Navegadores + IA)', 'presetBackup', 'secondary compact', 'e774', {preset: 'essential'}) +
+    button('Gaming y Periféricos', 'presetBackup', 'secondary compact', 'e7fc', {preset: 'gaming'}) +
+    button('Desarrollo y SSH', 'presetBackup', 'secondary compact', 'e943', {preset: 'dev'}) +
+    button('Carpetas personales en C:\\', 'presetBackup', 'secondary compact', 'e8b7', {preset: 'userC'}) +
+    '</div></div>' +
     '<div class="layout-row"><div class="actions">' + search('backup-filter', state.backupFilter, 'Buscar datos o aplicaciones') +
     '<label class="label-check"><input id="show-missing" type="checkbox"' + (state.showMissing ? ' checked' : '') + '> Ver rutas sin datos ' + helpBtn('backup:show-missing', 'Ver rutas sin datos') + '</label></div><div class="actions">' +
     button('Agregar carpeta', 'add', 'secondary', 'e710', {directory: 'true'}) + button('Agregar archivo', 'add', 'secondary', 'e8a5') + '</div></div>' +
@@ -1093,7 +1153,12 @@ async function scan() {
   markPage();
   $('announcer').textContent = 'Detectando hardware, datos, programas y controladores.';
   const local = discover('local').then(result => {
-    if (!result || !state.first || result.driverTab == null) return;
+    if (!result) return;
+    if (!state.backupPath && result.folderSummary?.suggestedBackupOnFoldersDrive) {
+      state.backupPath = result.folderSummary.suggestedBackupOnFoldersDrive;
+      render();
+    }
+    if (!state.first || result.driverTab == null) return;
     navigate('drivers', ['asus', 'updates', 'offline'][result.driverTab]);
   });
   const hardware = discover('hardware').then(async result => {
@@ -1167,6 +1232,7 @@ async function runAction(action, data) {
       const dest = await folder();
       if (!dest) return;
       const installedIds = state.versions ? Object.entries(state.versions).filter(([, v]) => v.installed).map(([id]) => id) : [];
+      const userFolders = Object.fromEntries((state.local?.folders || []).map(f => [f.key, f.current]));
       const plan = {
         version: 1,
         createdAt: new Date().toISOString(),
@@ -1178,7 +1244,8 @@ async function runAction(action, data) {
         debloatPreset: state.planDraft.debloatPreset,
         selectedApps: installedIds,
         installGamingRuntimes: state.planDraft.installGamingRuntimes,
-        folderBase: state.folderPath || null,
+        folderBase: state.folderPath || state.local?.folderSummary?.primarySeparateDrive || null,
+        userFolders,
         completedPostSteps: []
       };
       const res = await call('savePlanToUsb', {path: dest, copyExe: state.planDraft.copyExe, plan});
@@ -1266,6 +1333,31 @@ async function runAction(action, data) {
       return;
     }
     case 'backupGroup': state.backupGroup = data.id; return render();
+    case 'useFolderDrive':
+      if (data.path) {
+        state.backupPath = data.path;
+        toast('Destino del respaldo fijado en ' + data.path);
+        render();
+      }
+      return;
+    case 'presetBackup': {
+      const items = (state.local?.backup || []).filter(i => i.present);
+      sets.backup.clear();
+      for (const item of items) {
+        const g = item.group;
+        const pickItem =
+          (data.preset === 'safe' && item.onSystemDrive) ||
+          (data.preset === 'essential' && ['Navegadores', 'IA local', 'IA y editores', 'Configuraciones', 'Utilidades y sistema'].includes(g)) ||
+          (data.preset === 'gaming' && ['Periféricos y RGB', 'Juegos de ritmo', 'Juegos y emuladores', 'Streaming y diseño', 'Música y audio'].includes(g)) ||
+          (data.preset === 'dev' && ['Desarrollo y credenciales', 'IA y editores', 'Configuraciones'].includes(g)) ||
+          (data.preset === 'userC' && g === 'Archivos personales' && item.onSystemDrive);
+        if (pickItem) sets.backup.add(item.id);
+      }
+      state.backupGroup = 'all';
+      render();
+      toast('Seleccionadas ' + sets.backup.size + ' rutas para respaldar.');
+      return;
+    }
     case 'appGroup': state.appGroup = data.id; return render();
     case 'debloatGroup': state.debloatGroup = data.id; return render();
     case 'presetDebloat': {

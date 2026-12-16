@@ -1674,6 +1674,33 @@
     line-height: 1.45;
   }
 
+  /* Pre-format Folder Diagnosis Panel */
+  .diag-panel {
+    display: grid;
+    gap: 12px;
+    border-color: var(--info-border);
+    background: color-mix(in srgb, var(--info-bg) 28%, var(--surface));
+  }
+  .diag-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+  .diag-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--text);
+  }
+  .diag-chip.safe { border-color: var(--positive-border); background: var(--positive-bg); color: var(--positive); }
+  .diag-chip.sys { border-color: var(--warning-border); background: var(--warning-bg); color: var(--warning); }
+  .diag-chip.cloud { border-color: var(--info-border); background: var(--info-bg); color: var(--info); }
+
   /* Toasts */
   .toast-tray {
     position: fixed;

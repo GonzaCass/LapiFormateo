@@ -96,6 +96,8 @@ pub struct BackupTarget {
     pub custom: bool,
     pub present: bool,
     pub running: Vec<String>,
+    pub drive: String,
+    pub on_system_drive: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -202,6 +204,15 @@ fn process_map(id: &str) -> &'static [&'static str] {
         "elgato-wavelink" => &["wavelink"],
         "nvidia-broadcast" => &["nvidia broadcast"],
         "fxsound" => &["fxsound"],
+        "qbittorrent" => &["qbittorrent"],
+        "deluge" => &["deluge"],
+        "steam-userdata" => &["steam"],
+        "dbeaver" => &["dbeaver"],
+        "postman" => &["postman"],
+        "bruno" => &["bruno"],
+        "powertoys" => &["powertoys"],
+        "sharex" => &["sharex"],
+        "everything" => &["everything"],
         _ => &[],
     }
 }
@@ -296,10 +307,40 @@ pub fn catalog(custom_targets: &[BackupTarget]) -> Vec<BackupTarget> {
         ("osu", "Juegos de ritmo", "osu! · Songs, Skins y puntajes", local.join("osu!"), FilterKind::Entries(&["Songs", "Skins", "scores.db", "collection.db", "osu!.db", "Replays"]), false),
         ("osu-lazer", "Juegos de ritmo", "osu!lazer · beatmaps y skins", roaming.join("osu"), FilterKind::All, false),
         ("yarg", "Juegos de ritmo", "YARG · perfiles y configuración", home.join(r"AppData\LocalLow\YARC\YARG"), FilterKind::All, false),
+        // Desarrollo y credenciales
+        ("ssh-keys", "Desarrollo y credenciales", "SSH · claves privadas y config (~/.ssh)", home.join(".ssh"), FilterKind::All, false),
+        ("git-config", "Desarrollo y credenciales", "Git · configuración global (.gitconfig)", home.join(".gitconfig"), FilterKind::All, false),
+        ("wsl-config", "Desarrollo y credenciales", "WSL · configuración (.wslconfig)", home.join(".wslconfig"), FilterKind::All, false),
+        ("windows-terminal", "Desarrollo y credenciales", "Windows Terminal · perfiles y temas", local.join(r"Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json"), FilterKind::All, false),
+        ("pwsh-profile", "Desarrollo y credenciales", "PowerShell 7 · perfiles y módulos", docs.join("PowerShell"), FilterKind::All, false),
+        ("winps-profile", "Desarrollo y credenciales", "Windows PowerShell · perfiles", docs.join("WindowsPowerShell"), FilterKind::All, false),
+        ("dbeaver", "Desarrollo y credenciales", "DBeaver · conexiones y scripts", roaming.join(r"DBeaverData\workspace6"), FilterKind::All, false),
+        ("bruno", "Desarrollo y credenciales", "Bruno · colecciones y preferencias", roaming.join("bruno"), FilterKind::All, false),
+        ("postman", "Desarrollo y credenciales", "Postman · datos y ajustes locales", roaming.join("Postman"), FilterKind::Entries(&["storage", "Partitions", "Preferences"]), false),
+        ("winscp", "Desarrollo y credenciales", "WinSCP · sitios y configuración", roaming.join("WinSCP.ini"), FilterKind::All, false),
+        ("filezilla", "Desarrollo y credenciales", "FileZilla · gestor de sitios", roaming.join("FileZilla"), FilterKind::All, false),
+        ("wireguard", "Desarrollo y credenciales", "WireGuard · túneles y configuraciones", prog_files.join(r"WireGuard\Data\Configurations"), FilterKind::All, false),
+        ("docker-config", "Desarrollo y credenciales", "Docker · config.json", home.join(r".docker\config.json"), FilterKind::All, false),
+        ("hosts-file", "Desarrollo y credenciales", "Windows · archivo hosts de red", PathBuf::from(r"C:\Windows\System32\drivers\etc\hosts"), FilterKind::All, false),
+        // Juegos y emuladores
+        ("steam-userdata", "Juegos y emuladores", "Steam · userdata (configs locales y capturas)", PathBuf::from(r"C:\Program Files (x86)\Steam\userdata"), FilterKind::All, false),
+        ("minecraft", "Juegos y emuladores", "Minecraft · mundos, opciones y servidores", roaming.join(".minecraft"), FilterKind::Entries(&["saves", "options.txt", "servers.dat", "resourcepacks", "shaderpacks", "screenshots"]), false),
+        ("playnite", "Juegos y emuladores", "Playnite · biblioteca y ajustes", roaming.join("Playnite"), FilterKind::Entries(&["library", "config.json", "extensions.yaml"]), false),
+        ("retroarch", "Juegos y emuladores", "RetroArch · partidas, estados y config", roaming.join("RetroArch"), FilterKind::Entries(&["saves", "states", "playlists", "retroarch.cfg"]), false),
+        // Utilidades y sistema
+        ("powertoys", "Utilidades y sistema", "Microsoft PowerToys · atajos y zonas", local.join(r"Microsoft\PowerToys"), FilterKind::All, false),
+        ("sharex", "Utilidades y sistema", "ShareX · capturas y flujos de trabajo", docs.join("ShareX"), FilterKind::Entries(&["ApplicationConfig.json", "HotkeysConfig.json", "UploadersConfig.json"]), false),
+        ("everything", "Utilidades y sistema", "Everything · filtros y marcadores", roaming.join("Everything"), FilterKind::All, false),
+        ("qbittorrent", "Utilidades y sistema", "qBittorrent · configuración y categorías", roaming.join("qBittorrent"), FilterKind::All, false),
+        ("deluge", "Utilidades y sistema", "Deluge · configuración y torrents", roaming.join("deluge"), FilterKind::All, false),
+        ("jdownloader", "Utilidades y sistema", "JDownloader 2 · cuentas y configuración", local.join(r"JDownloader 2.0\cfg"), FilterKind::All, false),
+        ("user-fonts", "Utilidades y sistema", "Fuentes tipográficas instaladas del usuario", local.join(r"Microsoft\Windows\Fonts"), FilterKind::All, false),
+        ("formportal", "Utilidades y sistema", "FormPortal / FormAI · configuración local", roaming.join("studio.formai.portal"), FilterKind::All, false),
         // Archivos personales
         ("savedgames", "Archivos personales", "Juegos guardados de Windows", discovery::saved_games_dir(), FilterKind::All, false),
     ];
 
+    let sys_root = discovery::drive_root_of(Path::new(&util::system_drive_root()));
     let mut out: Vec<BackupTarget> = list
         .drain(..)
         .map(|(id, group, label, path, filter, custom)| {
@@ -309,6 +350,8 @@ pub fn catalog(custom_targets: &[BackupTarget]) -> Vec<BackupTarget> {
                 .filter(|p| running_procs.contains(**p))
                 .map(|s| s.to_string())
                 .collect();
+            let drive = discovery::drive_root_of(&path);
+            let on_system_drive = drive.is_empty() || drive.eq_ignore_ascii_case(&sys_root);
             BackupTarget {
                 id: id.into(),
                 group: group.into(),
@@ -318,6 +361,8 @@ pub fn catalog(custom_targets: &[BackupTarget]) -> Vec<BackupTarget> {
                 custom,
                 present,
                 running,
+                drive,
+                on_system_drive,
             }
         })
         .collect();
@@ -332,12 +377,16 @@ pub fn catalog(custom_targets: &[BackupTarget]) -> Vec<BackupTarget> {
             custom: false,
             present: f.current.exists(),
             running: vec![],
+            drive: f.drive,
+            on_system_drive: f.on_system_drive,
         });
     }
 
     for c in custom_targets {
         let mut item = c.clone();
         item.present = item.path.exists();
+        item.drive = discovery::drive_root_of(&item.path);
+        item.on_system_drive = item.drive.is_empty() || item.drive.eq_ignore_ascii_case(&sys_root);
         out.push(item);
     }
     out
@@ -645,4 +694,80 @@ pub fn restore_snapshot(
         "Restauración · {restored} copiados · {identical} idénticos · {conflicts} conflictos · {errors} errores."
     ));
     Ok(errors + conflicts)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn backup_verify_and_restore_roundtrip() {
+        let base = std::env::temp_dir().join(format!("lapiformateo-test-{}", Uuid::new_v4().simple()));
+        let src_dir = base.join("source_app");
+        let backup_dir = base.join("backups");
+        let restore_dir = base.join("restored_app");
+        fs::create_dir_all(src_dir.join("sub")).unwrap();
+        fs::write(src_dir.join("config.json"), b"{\"theme\":\"dark\"}").unwrap();
+        fs::write(src_dir.join("sub").join("notes.txt"), b"hola lapiformateo").unwrap();
+
+        let target = BackupTarget {
+            id: "test-app".into(),
+            group: "Pruebas".into(),
+            label: "App de Prueba".into(),
+            path: src_dir.clone(),
+            filter: FilterKind::All,
+            custom: true,
+            present: true,
+            running: vec![],
+            drive: discovery::drive_root_of(&src_dir),
+            on_system_drive: true,
+        };
+
+        let cancel = AtomicBool::new(false);
+        let log = |_m: String| {};
+        let (snap_root, issues) = create_backup(&backup_dir, &[target], &log, &cancel).unwrap();
+        assert_eq!(issues, 0);
+
+        let manifest = snap_root.join(MANIFEST);
+        assert!(manifest.exists());
+
+        let mut loaded = load_snapshot(&manifest).unwrap();
+        assert_eq!(loaded.snapshot.files.len(), 2);
+
+        let verify_issues = verify_snapshot(&loaded, None, &log, &cancel).unwrap();
+        assert_eq!(verify_issues, 0);
+
+        loaded.destinations.insert("test-app".to_string(), restore_dir.to_string_lossy().into_owned());
+        let selected: HashSet<String> = ["test-app".to_string()].into_iter().collect();
+        let restore_issues = restore_snapshot(&loaded, &selected, false, &log, &cancel).unwrap();
+        assert_eq!(restore_issues, 0);
+        assert_eq!(fs::read_to_string(restore_dir.join("config.json")).unwrap(), "{\"theme\":\"dark\"}");
+        assert_eq!(fs::read_to_string(restore_dir.join("sub").join("notes.txt")).unwrap(), "hola lapiformateo");
+
+        // Modify restored file and test replace=true creates .bak
+        fs::write(restore_dir.join("config.json"), b"{\"theme\":\"light\"}").unwrap();
+        let restore_issues2 = restore_snapshot(&loaded, &selected, true, &log, &cancel).unwrap();
+        assert_eq!(restore_issues2, 0);
+        assert_eq!(fs::read_to_string(restore_dir.join("config.json")).unwrap(), "{\"theme\":\"dark\"}");
+        let has_bak = fs::read_dir(&restore_dir)
+            .unwrap()
+            .flatten()
+            .any(|e| e.file_name().to_string_lossy().ends_with(".bak"));
+        assert!(has_bak, "Debe crear archivo .bak al reemplazar");
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn catalog_contains_expanded_targets_and_drive_metadata() {
+        let items = catalog(&[]);
+        assert!(items.len() >= 90, "Catálogo esperado >= 90 rutas, actual: {}", items.len());
+        assert!(items.iter().any(|i| i.id == "ssh-keys"));
+        assert!(items.iter().any(|i| i.id == "git-config"));
+        assert!(items.iter().any(|i| i.id == "steam-userdata"));
+        assert!(items.iter().any(|i| i.id == "powertoys"));
+        assert!(items.iter().any(|i| i.id == "desktop"));
+        let present_count = items.iter().filter(|i| i.present).count();
+        println!("CATALOG TOTAL: {} rutas · {} detectadas en este equipo", items.len(), present_count);
+    }
 }

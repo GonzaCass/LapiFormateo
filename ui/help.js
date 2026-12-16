@@ -389,6 +389,25 @@ export const helpCatalog = {
   },
 
   // Otras opciones y botones clave
+  'backup:diagnosis': {
+    title: 'Diagnóstico pre-formateo de tus carpetas',
+    summary: 'LapiFormateo revisa en qué disco vive cada carpeta personal de Windows (Escritorio, Documentos, Descargas, Imágenes, Música y Vídeos) antes de respaldar.',
+    points: [
+      'Si una carpeta ya está en otro disco físico (ej. D:\\ o E:\\), NO se borra al formatear C:\\: podés dejarla sin marcar para ahorrar tiempo y espacio.',
+      'Si algunas carpetas siguen en C:\\ (o están todas en C:\\), conviene marcarlas o usar el preset «Todo lo de C:\\» para no perder nada.',
+      'Si tenés tus carpetas en otro disco, podés usar ese mismo disco con un clic para guardar el respaldo de tus programas y configuraciones.'
+    ],
+    tech: 'También guardamos este mapa de carpetas en lapiformateo-plan.json para recordar tus ubicaciones después de formatear.'
+  },
+  'backup:preset-safe': {
+    title: 'Selección rápida: Todo lo de C:\\ (inteligente)',
+    summary: 'Marca automáticamente todas las aplicaciones, configuraciones y carpetas detectadas que están en el disco del sistema (C:\\) y omite las que ya están a salvo en otro disco.',
+    points: [
+      'Incluye navegadores, chats IA, desarrollo/SSH, periféricos, OBS, 3D, audio y solo las carpetas personales que todavía viven en C:\\.',
+      'Evita duplicar carpetas enormes (como Vídeos o Descargas) que ya moviste a otro disco.'
+    ],
+    tech: 'Podés ajustar manualmente cualquier casilla después de aplicar el preset.'
+  },
   'backup:show-missing': {
     title: 'Ver rutas sin datos',
     summary: 'Muestra también las aplicaciones soportadas por LapiFormateo que actualmente no tienen archivos en tu PC.',

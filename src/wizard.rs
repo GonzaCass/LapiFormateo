@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -36,6 +37,8 @@ pub struct FormatPlan {
     pub install_gaming_runtimes: bool,
     #[serde(default)]
     pub folder_base: Option<String>,
+    #[serde(default)]
+    pub user_folders: HashMap<String, String>,
     #[serde(default)]
     pub completed_post_steps: Vec<String>,
 }

@@ -225,26 +225,109 @@ pub fn uses_onedrive(path: &PathBuf) -> bool {
     s.contains("\\onedrive\\") || s.contains("\\onedrive - ")
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct UserFolderState {
     pub key: String,
     pub label: String,
     pub subfolder: String,
     pub current: PathBuf,
+    pub drive: String,
+    pub on_system_drive: bool,
     pub cloud: bool,
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UserFoldersSummary {
+    pub system_drive: String,
+    pub layout: String,
+    pub separate_count: usize,
+    pub system_count: usize,
+    pub cloud_count: usize,
+    pub separate_drives: Vec<String>,
+    pub primary_separate_drive: Option<String>,
+    pub suggested_backup_on_folders_drive: Option<String>,
+}
+
+pub fn drive_root_of(path: &std::path::Path) -> String {
+    let s = path.to_string_lossy();
+    let bytes = s.as_bytes();
+    if bytes.len() >= 2 && bytes[1] == b':' && bytes[0].is_ascii_alphabetic() {
+        format!("{}:\\", (bytes[0] as char).to_ascii_uppercase())
+    } else {
+        String::new()
+    }
+}
+
+pub fn summarize_user_folders(folders: &[UserFolderState], system_root: &str) -> UserFoldersSummary {
+    let sys_norm = drive_root_of(std::path::Path::new(system_root));
+    let mut separate_count = 0usize;
+    let mut system_count = 0usize;
+    let mut cloud_count = 0usize;
+    let mut drive_counts: HashMap<String, usize> = HashMap::new();
+
+    for f in folders {
+        if f.cloud {
+            cloud_count += 1;
+        }
+        if f.on_system_drive || f.drive.is_empty() {
+            system_count += 1;
+        } else {
+            separate_count += 1;
+            *drive_counts.entry(f.drive.clone()).or_insert(0) += 1;
+        }
+    }
+
+    let mut separate_drives: Vec<String> = drive_counts.keys().cloned().collect();
+    separate_drives.sort();
+
+    let primary_separate_drive = drive_counts
+        .into_iter()
+        .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(&a.0)))
+        .map(|(d, _)| d);
+
+    let suggested_backup_on_folders_drive = primary_separate_drive
+        .as_ref()
+        .map(|d| format!("{d}PostFormateo\\Respaldos"));
+
+    let layout = if separate_count > 0 && system_count == 0 {
+        "all_separate"
+    } else if separate_count > 0 {
+        "partial_separate"
+    } else {
+        "all_system"
+    }
+    .to_string();
+
+    UserFoldersSummary {
+        system_drive: sys_norm,
+        layout,
+        separate_count,
+        system_count,
+        cloud_count,
+        separate_drives,
+        primary_separate_drive,
+        suggested_backup_on_folders_drive,
+    }
+}
+
 pub fn inspect_user_folders() -> Vec<UserFolderState> {
+    let sys_root = drive_root_of(std::path::Path::new(&util::system_drive_root()));
     user_folder_defs()
         .into_iter()
         .map(|d| {
             let current = util::known_folder_path(&d.guid).unwrap_or_default();
             let cloud = uses_onedrive(&current);
+            let drive = drive_root_of(&current);
+            let on_system_drive = drive.is_empty() || drive.eq_ignore_ascii_case(&sys_root);
             UserFolderState {
                 key: d.key.into(),
                 label: d.label.into(),
                 subfolder: d.subfolder.into(),
                 current,
+                drive,
+                on_system_drive,
                 cloud,
             }
         })
@@ -319,4 +402,83 @@ pub fn move_user_folders(
         }
     }
     errors
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn mk_folder(key: &str, path: &str, sys_root: &str) -> UserFolderState {
+        let p = PathBuf::from(path);
+        let drive = drive_root_of(&p);
+        let on_system_drive = drive.is_empty() || drive.eq_ignore_ascii_case(sys_root);
+        UserFolderState {
+            key: key.into(),
+            label: key.into(),
+            subfolder: key.into(),
+            cloud: uses_onedrive(&p),
+            current: p,
+            drive,
+            on_system_drive,
+        }
+    }
+
+    #[test]
+    fn summary_all_separate_drive() {
+        let folders = vec![
+            mk_folder("desktop", r"E:\Desktop", r"C:\"),
+            mk_folder("downloads", r"E:\Downloads", r"C:\"),
+            mk_folder("documents", r"E:\Documents", r"C:\"),
+        ];
+        let s = summarize_user_folders(&folders, r"C:\");
+        assert_eq!(s.layout, "all_separate");
+        assert_eq!(s.separate_count, 3);
+        assert_eq!(s.system_count, 0);
+        assert_eq!(s.primary_separate_drive.as_deref(), Some(r"E:\"));
+        assert_eq!(
+            s.suggested_backup_on_folders_drive.as_deref(),
+            Some(r"E:\PostFormateo\Respaldos")
+        );
+    }
+
+    #[test]
+    fn summary_partial_separate_and_onedrive() {
+        let folders = vec![
+            mk_folder("desktop", r"C:\Users\gonza\OneDrive\Desktop", r"C:\"),
+            mk_folder("downloads", r"D:\Descargas", r"C:\"),
+            mk_folder("documents", r"D:\Documentos", r"C:\"),
+            mk_folder("videos", r"C:\Users\gonza\Videos", r"C:\"),
+        ];
+        let s = summarize_user_folders(&folders, r"C:\");
+        assert_eq!(s.layout, "partial_separate");
+        assert_eq!(s.separate_count, 2);
+        assert_eq!(s.system_count, 2);
+        assert_eq!(s.cloud_count, 1);
+        assert_eq!(s.primary_separate_drive.as_deref(), Some(r"D:\"));
+    }
+
+    #[test]
+    fn summary_all_system_drive() {
+        let folders = vec![
+            mk_folder("desktop", r"C:\Users\gonza\Desktop", r"C:\"),
+            mk_folder("downloads", r"C:\Users\gonza\Downloads", r"C:\"),
+        ];
+        let s = summarize_user_folders(&folders, r"C:\");
+        assert_eq!(s.layout, "all_system");
+        assert_eq!(s.separate_count, 0);
+        assert_eq!(s.system_count, 2);
+        assert!(s.primary_separate_drive.is_none());
+    }
+
+    #[test]
+    fn real_host_folder_inspection_runs() {
+        let folders = inspect_user_folders();
+        assert_eq!(folders.len(), 6);
+        let summary = summarize_user_folders(&folders, &util::system_drive_root());
+        println!("REAL HOST FOLDER SUMMARY: {summary:?}");
+        for f in &folders {
+            println!("  - {} => {} (drive={}, on_sys={}, cloud={})", f.label, f.current.display(), f.drive, f.on_system_drive, f.cloud);
+        }
+        assert!(!summary.system_drive.is_empty());
+    }
 }

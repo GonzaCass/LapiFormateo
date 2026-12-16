@@ -187,6 +187,7 @@ fn dispatch(
             let custom = state.lock().unwrap().custom_targets.clone();
             let b_list = backup::catalog(&custom);
             let folders = discovery::inspect_user_folders();
+            let folder_summary = discovery::summarize_user_folders(&folders, &util::system_drive_root());
             let tweaks = debloat::user_tweaks();
             let deb = debloat::rules();
             let inbox = debloat::inbox_apps();
@@ -199,12 +200,15 @@ fn dispatch(
                 "backup": b_list.iter().map(|t| json!({
                     "id": t.id, "label": t.label, "group": t.group,
                     "path": t.path.to_string_lossy(), "custom": t.custom,
-                    "present": t.present, "running": t.running
+                    "present": t.present, "running": t.running,
+                    "drive": t.drive, "onSystemDrive": t.on_system_drive
                 })).collect::<Vec<_>>(),
                 "folders": folders.iter().map(|f| json!({
                     "key": f.key, "label": f.label, "subfolder": f.subfolder,
-                    "current": f.current.to_string_lossy(), "cloud": f.cloud
+                    "current": f.current.to_string_lossy(), "cloud": f.cloud,
+                    "drive": f.drive, "onSystemDrive": f.on_system_drive
                 })).collect::<Vec<_>>(),
+                "folderSummary": folder_summary,
                 "tweaks": tweaks.iter().map(|t| json!({
                     "id": t.id, "label": t.label, "description": t.description, "active": t.active
                 })).collect::<Vec<_>>(),
@@ -368,12 +372,16 @@ fn dispatch(
             let Some(p) = picked else { return Ok(Value::Null); };
             let label = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| p.to_string_lossy().into_owned());
             let id = format!("custom-{}", &uuid::Uuid::new_v4().simple().to_string()[..8]);
+            let drive = discovery::drive_root_of(&p);
+            let sys_root = discovery::drive_root_of(std::path::Path::new(&util::system_drive_root()));
+            let on_system_drive = drive.is_empty() || drive.eq_ignore_ascii_case(&sys_root);
             let target = backup::BackupTarget {
                 id: id.clone(), group: "Personalizado".into(), label: label.clone(),
-                path: p.clone(), filter: backup::FilterKind::All, custom: true, present: true, running: vec![]
+                path: p.clone(), filter: backup::FilterKind::All, custom: true, present: true, running: vec![],
+                drive: drive.clone(), on_system_drive
             };
             state.lock().unwrap().custom_targets.push(target);
-            Ok(json!({ "id": id, "label": label, "group": "Personalizado", "path": p.to_string_lossy(), "custom": true, "present": true, "running": [] }))
+            Ok(json!({ "id": id, "label": label, "group": "Personalizado", "path": p.to_string_lossy(), "custom": true, "present": true, "running": [], "drive": drive, "onSystemDrive": on_system_drive }))
         }
         "diskCheck" => {
             let path = data["path"].as_str().unwrap_or("");
