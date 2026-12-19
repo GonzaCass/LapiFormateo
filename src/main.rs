@@ -23,11 +23,14 @@ use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
 use tao::platform::windows::WindowExtWindows;
-use tao::window::{Icon, WindowBuilder};
+use tao::window::{Icon, ResizeDirection, WindowBuilder};
+use tao::platform::windows::WindowBuilderExtWindows;
 use wry::http::Response;
 use wry::WebViewBuilder;
 
 const ICON_BYTES: &[u8] = include_bytes!("../PostFormateo.ico");
+const GUIDE_PDF: &[u8] = include_bytes!("../docs/guia-instalar-windows.pdf");
+const GUIDE_URL: &str = "https://github.com/GonzaCass/LapiFormateo/raw/main/docs/guia-instalar-windows.pdf";
 
 #[derive(RustEmbed)]
 #[folder = "ui/"]
@@ -37,6 +40,7 @@ struct UiAssets;
 enum UserEvent {
     SendJs(String),
     SetTheme(bool),
+    Window(String),
 }
 
 struct SharedState {
@@ -98,6 +102,15 @@ fn set_native_dark_titlebar(hwnd: isize, dark: bool) {
             &val as *const i32 as *const _,
             std::mem::size_of::<i32>() as u32,
         );
+    }
+}
+
+fn set_round_corners(hwnd: isize) {
+    use windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute;
+    // DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWCP_ROUND = 2 (Windows 11)
+    let val: i32 = 2;
+    unsafe {
+        DwmSetWindowAttribute(hwnd as _, 33, &val as *const i32 as *const _, std::mem::size_of::<i32>() as u32);
     }
 }
 
@@ -564,6 +577,77 @@ fn dispatch(
                 "needsSplit": info.needs_split, "editions": info.editions
             }))
         }
+        "saveSession" => {
+            // Guarda las elecciones del usuario antes de relanzar como administrador.
+            let path = util::state_dir().join("session.json");
+            std::fs::create_dir_all(util::state_dir()).map_err(|e| e.to_string())?;
+            std::fs::write(&path, serde_json::to_vec(&data["data"]).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+            Ok(Value::Null)
+        }
+        "loadSession" => {
+            let path = util::state_dir().join("session.json");
+            let Ok(bytes) = std::fs::read(&path) else { return Ok(Value::Null) };
+            let _ = std::fs::remove_file(&path);
+            Ok(serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+        }
+        "firmware" => {
+            use windows_sys::Win32::System::SystemInformation::{GetFirmwareType, FIRMWARE_TYPE};
+            let mut t: FIRMWARE_TYPE = 0;
+            let ok = unsafe { GetFirmwareType(&mut t) } != 0;
+            Ok(json!({ "uefi": ok && t == 2 }))
+        }
+        "rebootFirmware" => {
+            let admin = util::is_admin();
+            let script = if admin {
+                "& \"$env:SystemRoot\\System32\\shutdown.exe\" /r /fw /t 5".to_string()
+            } else {
+                "Start-Process -FilePath \"$env:SystemRoot\\System32\\shutdown.exe\" -ArgumentList '/r','/fw','/t','5' -Verb RunAs -WindowStyle Hidden".to_string()
+            };
+            util::run_powershell(&script, None)?.require()?;
+            Ok(json!({ "ok": true }))
+        }
+        "guide" => {
+            let code = qrcode::QrCode::new(GUIDE_URL.as_bytes()).map_err(|e| e.to_string())?;
+            let svg = code.render::<qrcode::render::svg::Color>().min_dimensions(180, 180).quiet_zone(true)
+                .dark_color(qrcode::render::svg::Color("#000000")).light_color(qrcode::render::svg::Color("#ffffff")).build();
+            Ok(json!({ "svg": svg, "url": GUIDE_URL }))
+        }
+        "openGuide" => {
+            let path = util::state_dir().join("guia-instalar-windows.pdf");
+            std::fs::create_dir_all(util::state_dir()).map_err(|e| e.to_string())?;
+            std::fs::write(&path, GUIDE_PDF).map_err(|e| e.to_string())?;
+            util::open_shell(&path.to_string_lossy())?;
+            Ok(Value::Null)
+        }
+        "findIso" => {
+            // Busca en Descargas la ISO de Windows más reciente (bajada por el usuario desde la página oficial).
+            let dir = PathBuf::from(std::env::var("USERPROFILE").unwrap_or_default()).join("Downloads");
+            let mut best: Option<(std::time::SystemTime, PathBuf, u64)> = None;
+            if let Ok(rd) = std::fs::read_dir(&dir) {
+                for e in rd.flatten() {
+                    let p = e.path();
+                    let name = p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+                    if !name.ends_with(".iso") || !name.contains("win") { continue; }
+                    let Ok(md) = e.metadata() else { continue };
+                    if md.len() < 3_000_000_000 { continue; }
+                    let Ok(m) = md.modified() else { continue };
+                    if best.as_ref().map_or(true, |b| m > b.0) { best = Some((m, p, md.len())); }
+                }
+            }
+            Ok(match best {
+                Some((_, p, size)) => json!({ "path": p.to_string_lossy(), "name": p.file_name().map(|n| n.to_string_lossy().into_owned()), "size": size }),
+                None => Value::Null,
+            })
+        }
+        "inspectIso" => {
+            let p = PathBuf::from(data["path"].as_str().ok_or("Falta ISO.")?);
+            let info = usb::inspect_iso(&p)?;
+            Ok(json!({
+                "path": info.path, "name": info.name, "size": info.size,
+                "imageFile": info.image_file, "imageSize": info.image_size,
+                "needsSplit": info.needs_split, "editions": info.editions
+            }))
+        }
         "exportUnattend" => {
             let dir = PathBuf::from(data["path"].as_str().ok_or("Falta carpeta.")?);
             let opts = parse_unattend(data);
@@ -688,13 +772,16 @@ fn main() {
     let mut wb = WindowBuilder::new()
         .with_title("LapiFormateo")
         .with_inner_size(LogicalSize::new(1280.0, 850.0))
-        .with_min_inner_size(LogicalSize::new(820.0, 590.0));
+        .with_min_inner_size(LogicalSize::new(820.0, 590.0))
+        .with_decorations(false)
+        .with_undecorated_shadow(true);
     if let Some(ico) = load_tao_icon() {
         wb = wb.with_window_icon(Some(ico));
     }
     let window = wb.build(&event_loop).expect("No se pudo crear la ventana");
     let hwnd = window.hwnd();
     set_native_dark_titlebar(hwnd, true);
+    set_round_corners(hwnd);
 
     let state = Arc::new(Mutex::new(SharedState::new()));
     let ipc_state = state.clone();
@@ -729,6 +816,10 @@ fn main() {
         })
         .with_ipc_handler(move |req| {
             let body = req.body().clone();
+            if let Some(cmd) = body.strip_prefix("win:") {
+                let _ = ipc_proxy.send_event(UserEvent::Window(cmd.to_string()));
+                return;
+            }
             let st = ipc_state.clone();
             let px = ipc_proxy.clone();
             thread::spawn(move || {
@@ -757,6 +848,28 @@ fn main() {
             }
             Event::UserEvent(UserEvent::SetTheme(dark)) => {
                 set_native_dark_titlebar(hwnd, dark);
+            }
+            Event::UserEvent(UserEvent::Window(cmd)) => {
+                let dir = |d| { let _ = window.drag_resize_window(d); };
+                match cmd.as_str() {
+                    "drag" => { let _ = window.drag_window(); }
+                    "min" => window.set_minimized(true),
+                    "max" => window.set_maximized(!window.is_maximized()),
+                    "close" => *control_flow = ControlFlow::Exit,
+                    "n" => dir(ResizeDirection::North),
+                    "s" => dir(ResizeDirection::South),
+                    "e" => dir(ResizeDirection::East),
+                    "w" => dir(ResizeDirection::West),
+                    "ne" => dir(ResizeDirection::NorthEast),
+                    "nw" => dir(ResizeDirection::NorthWest),
+                    "se" => dir(ResizeDirection::SouthEast),
+                    "sw" => dir(ResizeDirection::SouthWest),
+                    _ => {}
+                }
+            }
+            Event::WindowEvent { event: WindowEvent::Resized(_), .. } => {
+                let js = format!("window.__lapiWin && window.__lapiWin({});", window.is_maximized());
+                let _ = webview.evaluate_script(&js);
             }
             _ => {}
         }

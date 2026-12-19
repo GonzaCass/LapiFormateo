@@ -41,6 +41,9 @@ pub struct FormatPlan {
     pub user_folders: HashMap<String, String>,
     #[serde(default)]
     pub completed_post_steps: Vec<String>,
+    /// Ajustes elegidos uno por uno (perfil "custom").
+    #[serde(default)]
+    pub debloat_ids: Vec<String>,
 }
 
 fn default_ver() -> u32 { 1 }
@@ -237,6 +240,7 @@ mod tests {
             folder_base: Some(r"D:\".into()),
             user_folders: folders,
             completed_post_steps: vec![],
+            debloat_ids: vec![],
         };
         let saved = save_plan(&dir, plan, false, &|_| {}).unwrap();
         assert!(saved.exists());

@@ -35,7 +35,7 @@ const pages = {
   windows: ['Ajustar Windows', 'e713'],
   activity: ['Actividad', 'e9d9']
 };
-const sets = Object.fromEntries(['backup', 'restore', 'folders', 'asus', 'updates', 'apps', 'inbox', 'tweaks', 'debloat', 'runtimes'].map(key => [key, new Set()]));
+const sets = Object.fromEntries(['backup', 'restore', 'folders', 'asus', 'updates', 'apps', 'inbox', 'tweaks', 'debloat', 'runtimes', 'postApps'].map(key => [key, new Set()]));
 const state = {
   mode: 'easy', easyStep: 1, returnEasyStep: null, biosBrand: null,
   page: 'easy', tab: 'asus', windowsTab: 'debloat', usbTab: 'windows', appsTab: 'catalog', busy: false, scan: false, first: true,
@@ -91,7 +91,7 @@ const button = (label, action, type = 'secondary', glyph, data = {}, disabled = 
 const helpBtn = (key, label = 'esta opción', title = '', desc = '') =>
   '<button type="button" class="help-btn" data-action="showHelp"' + attrs({key, title, desc}) +
   ' aria-label="¿Qué hace ' + h(label) + '?" title="Ver explicación detallada">?</button>';
-const presetLabels = {recommended: 'Recomendado', gaming: 'Gaming', privacy: 'Privacidad'};
+const presetLabels = {recommended: 'Recomendado', gaming: 'Gaming', privacy: 'Privacidad', custom: 'Personalizado'};
 const go = (label, page, type = 'secondary', glyph, tab) =>
   '<button class="button ' + type + '" data-page="' + page + '"' + (tab ? attrs({tab}) : '') + '>' + (glyph ? icon(glyph) : '') + h(label) + '</button>';
 const heading = (title, text, extra = '') =>
@@ -193,11 +193,11 @@ function navigation() {
 
   if (state.mode === 'easy') {
     const steps = [
-      [1, '1. Sistema y USB', 'e88e'],
-      [2, '2. Respaldo', 'e8b7'],
-      [3, '3. Plan al USB', 'e74e'],
-      [4, '4. Guía BIOS', 'e770'],
-      [5, '5. Post-Formateo', 'e73e']
+      [1, 'Sistema y USB', 'e88e'],
+      [2, 'Respaldo', 'e8b7'],
+      [3, 'Plan al USB', 'e74e'],
+      [4, 'Arrancar del USB', 'e770'],
+      [5, 'Post-Formateo', 'e73e']
     ];
     $('navigation').innerHTML = '<span class="nav-label">Asistente guiado</span>' +
       steps.map(([num, label, glyph]) =>
@@ -308,154 +308,335 @@ function folderDiagnosisCard(compact = false) {
     '</section>';
 }
 
+function easyDefaults() {
+  const c = state.easyChoice ||= {};
+  c.os ??= 'win11';
+  c.usbStage ??= 'os';
+  c.backup ??= state.snapshot ? 'done' : 'make';
+  c.backupStage ??= 'pick';
+  c.post ??= new Set(['debloat', 'runtimes', 'apps']);
+  return c;
+}
+
+const choice = (key, value, current, glyph, title, text, extra = '') =>
+  '<button class="choice" role="radio" data-action="easyChoose" data-key="' + key + '" data-value="' + value + '" aria-label="' + h(title) + '" aria-checked="' + String(current === value) + '">' +
+  '<span class="choice-icon">' + glyph + '</span>' +
+  '<span class="choice-body"><strong>' + h(title) + '</strong><small>' + text + '</small></span>' +
+  '<span class="choice-mark" aria-hidden="true"></span></button>' + extra;
+
+const toggleChoice = (value, on, glyph, title, text, disabled = false, action = 'easyToggle', extraData = '') =>
+  '<button class="choice multi" role="checkbox" data-action="' + action + '" data-value="' + value + '"' + extraData + ' aria-label="' + h(title) + '" aria-checked="' + String(on && !disabled) + '"' + (disabled ? ' disabled' : '') + '>' +
+  '<span class="choice-icon">' + glyph + '</span>' +
+  '<span class="choice-body"><strong>' + h(title) + '</strong><small>' + text + '</small></span>' +
+  '<span class="choice-mark" aria-hidden="true"></span></button>';
+
+const pickRow = (group, id, on, mark, title, sub, disabled = false) =>
+  '<button class="pick" role="checkbox" data-action="easyPick" data-group="' + group + '" data-id="' + h(id) + '" aria-label="' + h(title) + '" aria-checked="' + String(on) + '"' + (disabled ? ' disabled' : '') + '>' +
+  '<span class="pick-mark" aria-hidden="true"></span>' + mark +
+  '<span class="pick-body"><strong>' + h(title) + '</strong>' + (sub ? '<small>' + sub + '</small>' : '') + '</span></button>';
+
+function pickGroups(group, items, groupOf, render, isOn = it => sets[group].has(it.id)) {
+  const byGroup = new Map();
+  for (const it of items) { const g = groupOf(it); if (!byGroup.has(g)) byGroup.set(g, []); byGroup.get(g).push(it); }
+  return [...byGroup].map(([name, list]) => {
+    const on = list.filter(isOn).length;
+    return '<section class="pick-group"><header><strong>' + h(name) + '</strong><span class="pick-count">' + on + ' de ' + list.length + '</span>' +
+      '<button class="link" data-action="easyPickGroup" data-group="' + group + '" data-name="' + h(name) + '" data-on="' + (on < list.length) + '">' + (on < list.length ? 'Marcar todo' : 'Desmarcar') + '</button></header>' +
+      '<div class="pick-list">' + list.map(render).join('') + '</div></section>';
+  }).join('');
+}
+
+function rulesFor(preset) {
+  const rules = state.local?.debloat || [];
+  if (preset === 'custom') return rules.filter(r => sets.debloat.has(r.id));
+  if (preset === 'none') return [];
+  return rules.filter(r => r.presets?.includes(preset));
+}
+function seedCustomFrom(preset) {
+  if (preset === 'keep') return;
+  sets.debloat.clear();
+  const base = preset === 'custom' || preset === 'none'
+    ? (state.local?.debloat || []).filter(r => r.presets?.length)
+    : rulesFor(preset);
+  for (const r of base) sets.debloat.add(r.id);
+}
+function postRules(preset) {
+  const planIds = state.wizard?.plan?.debloatIds;
+  if (preset === 'custom' && planIds?.length) return (state.local?.debloat || []).filter(r => planIds.includes(r.id));
+  return rulesFor(preset);
+}
+function postAppList() {
+  const ids = state.wizard?.plan?.selectedApps || [];
+  const byId = new Map((state.local?.apps || []).map(a => [a.id, a]));
+  return ids.map(id => ({id, name: byId.get(id)?.name || id, group: byId.get(id)?.group || 'Programas'}));
+}
+function backupMark(t) {
+  const key = Object.keys(backupIcons || {}).find(k => (t.id + ' ' + t.label).toLowerCase().includes(k));
+  return key ? identityMark(backupIcons[key], 'e8b7') : '<span class="identity-icon">' + icon('e8b7') + '</span>';
+}
+async function relaunchAdmin() {
+  const c = easyDefaults();
+  const session = {
+    mode: state.mode, page: state.page, tab: state.tab, easyStep: state.easyStep,
+    easyChoice: {...c, post: [...c.post]}, planDraft: state.planDraft, planDest: state.planDest,
+    unattend: state.unattend, backupPath: state.backupPath, folderPath: state.folderPath, iso: state.iso, usbDisk: state.usbDisk,
+    sets: Object.fromEntries(Object.entries(sets).map(([k, v]) => [k, [...v]]))
+  };
+  await call('saveSession', {data: session});
+  try { await call('elevate', {}); }
+  catch (e) { await call('loadSession').catch(() => null); throw new Error('No se pudo abrir como administrador. Si apareció el aviso de Windows, tocá «Sí».'); }
+}
+function applySession(x) {
+  if (!x) return;
+  for (const k of ['mode', 'page', 'tab', 'easyStep', 'planDraft', 'planDest', 'unattend', 'backupPath', 'folderPath', 'iso', 'usbDisk']) if (x[k] !== undefined && x[k] !== null) state[k] = x[k];
+  if (x.easyChoice) state.easyChoice = {...x.easyChoice, post: new Set(x.easyChoice.post || [])};
+  for (const [k, v] of Object.entries(x.sets || {})) if (sets[k]) { sets[k].clear(); v.forEach(id => sets[k].add(id)); }
+}
+function defaultPlanDest() {
+  const usb = (state.usbDrives || []).find(d => d.letters?.length);
+  return usb ? usb.letters[0].replace(/[:\\]+$/, '') + ':\\LapiFormateo' : '';
+}
+
+const unattendOptions = [
+  ['bypassRequirements', 'e7ba', 'Saltar requisitos de hardware', 'Instala aunque la PC no tenga TPM 2.0, Secure Boot o 4 GB de RAM.'],
+  ['bypassMicrosoftAccount', 'e77b', 'Usar cuenta local', 'Sin pedir cuenta de Microsoft ni internet durante la instalación.'],
+  ['skipPrivacy', 'e72e', 'Saltear preguntas de privacidad', 'Responde que no a todo lo de ubicación, diagnóstico y anuncios.'],
+  ['disableTelemetry', 'e9d9', 'Desactivar telemetría', 'Windows deja de mandar datos de uso a Microsoft.'],
+  ['disableAiBloat', 'e99a', 'Quitar Copilot, Recall y Widgets', 'Saca las funciones de IA y el panel de noticias.'],
+  ['removeBloatApps', 'e74d', 'Quitar apps preinstaladas', 'Candy Crush, noticias, clima, Solitario y similares.'],
+  ['gamingPerformance', 'e7fc', 'Ajustes para juegos', 'Máximo rendimiento, sin Game DVR y menos procesos de fondo.'],
+  ['classicExplorer', 'ec50', 'Menú de clic derecho clásico', 'Vuelve el menú completo de Windows 10, sin "Mostrar más opciones".'],
+  ['copyAppToUsb', 'e8c8', 'Copiar LapiFormateo al USB', 'Para tenerlo a mano en el Windows nuevo.']
+];
+
+function easyStepUsb(c) {
+  const iso = state.iso;
+  const r = {next: ['Siguiente', 'e76c'], skip: ''};
+  if (c.usbStage === 'custom') {
+    const u = state.unattend;
+    const allOn = unattendOptions.every(([k]) => u[k]);
+    r.title = 'Elegí cómo querés que se instale';
+    r.lead = 'Esto se graba en el USB y se aplica solo mientras se instala Windows. Marcá solo lo que quieras.';
+    r.content = '<div class="wiz-toolbar"><span class="sub">' + unattendOptions.filter(([k]) => u[k]).length + ' de ' + unattendOptions.length + ' activadas</span>' +
+      '<button class="link" data-action="easyUnattendAll" data-on="' + !allOn + '">' + (allOn ? 'Windows original (desmarcar todo)' : 'Marcar todo') + '</button></div>' +
+      '<div class="choices two">' + unattendOptions.map(([k, g, t, d]) => toggleChoice(k, u[k], icon(g), t, h(d), false, 'easyUnattend')).join('') + '</div>' +
+      (u.bypassMicrosoftAccount ? '<label class="wiz-field"><span>Nombre del usuario local</span><input class="text-input" id="usb-local-user" placeholder="Por ejemplo: Gonza" value="' + h(u.localUser || '') + '"></label>' : '');
+    return r;
+  }
+  if (c.usbStage === 'drive') {
+    const drives = state.usbDrives || [];
+    r.title = 'Elegí el pendrive';
+    r.lead = 'Se va a borrar todo lo que tenga. Usá uno de 8 GB o más.';
+    r.content = drives.length
+      ? '<div class="choices" role="radiogroup">' + drives.map(d =>
+          choice('disk', String(d.number), String(state.usbDisk), icon('e88e'), d.friendlyName || ('Pendrive #' + d.number),
+            gb(d.size) + ' · ' + h(d.letters?.length ? d.letters.join(', ') : 'sin letra') + (d.size < 7.5 * 1073741824 ? ' · <span class="warn-text">muy chico</span>' : ''))).join('') + '</div>'
+      : '<div class="wiz-empty">' + icon('e88e') + '<strong>No hay ningún pendrive conectado</strong><span>Conectalo y tocá «Buscar de nuevo».</span></div>';
+    r.content += '<p class="wiz-note">' + icon('e946') + 'ISO: ' + h(iso?.name || '—') + '. <button class="link" data-action="easyRefreshUsb">Buscar de nuevo</button></p>';
+    r.next = ['Borrar y crear el USB', 'e88e'];
+    r.disabled = state.usbDisk == null || !drives.some(d => d.number === state.usbDisk);
+    return r;
+  }
+  r.title = '¿Qué querés instalar?';
+  r.lead = 'LapiFormateo arma el pendrive de instalación. Primero elegí el sistema.';
+  const isoBox = (c.os === 'win11' || c.os === 'win10')
+    ? '<div class="iso-box' + (iso ? ' ok' : '') + '">' + (iso
+        ? icon('e73e') + '<span><strong>ISO lista</strong><small>' + h(iso.name) + ' · ' + gb(iso.size) + '</small></span><button class="link" data-action="chooseIso">Cambiar</button>'
+        : (state.isoWatch ? '<span class="spinner" aria-hidden="true"></span>' : icon('e896')) +
+          '<span><strong>' + (state.isoWatch ? 'Esperando la descarga…' : 'Falta la imagen de Windows') + '</strong><small>' +
+          (state.isoWatch ? 'Elegí idioma y «64 bits» en la página de Microsoft. Cuando termine de bajar a Descargas, la detecto sola.' : 'Te abro la página oficial de Microsoft para bajarla (unos 6 GB).') + '</small></span>' +
+          '<button class="link" data-action="chooseIso">Ya la tengo</button>') + '</div>'
+    : '';
+  r.content = '<div class="choices two" role="radiogroup">' +
+    choice('os', 'win11', c.os, osIcon('win11') || icon('e782'), 'Windows 11', 'El actual. Recomendado.') +
+    choice('os', 'win10', c.os, osIcon('win10') || icon('e782'), 'Windows 10', 'Para PCs viejas o si lo preferís.') +
+    choice('os', 'other', c.os, icon('e7f8'), 'Linux u otro sistema', 'Ubuntu, Mint, CachyOS, Batocera y versiones viejas de Windows.') +
+    choice('os', 'have', c.os, icon('e73e'), 'Ya tengo el USB armado', 'Saltar este paso.') +
+    '</div>' + isoBox;
+  if (c.os === 'other') r.next = ['Abrir el creador avanzado', 'e8a7'];
+  else if (c.os === 'have') r.next = ['Siguiente', 'e76c'];
+  else if (!iso) r.next = state.isoWatch ? ['Abrir la página otra vez', 'e8a7'] : ['Bajar de Microsoft', 'e896'];
+  return r;
+}
+
+function easyStepBackup(c) {
+  const r = {next: ['Siguiente', 'e76c'], skip: ''};
+  const sum = state.local?.folderSummary;
+  const sys = sum?.systemDrive || 'C:\\';
+  const items = (state.local?.backup || []).filter(t => t.present);
+  if (c.backupStage === 'items') {
+    if (!c.backupSeeded && items.length) { c.backupSeeded = true; if (!sets.backup.size) runPresetBackup('safe'); }
+    const n = sets.backup.size;
+    r.title = 'Marcá lo que querés guardar';
+    r.lead = 'Encontramos ' + items.length + ' cosas con datos. Lo que está en ' + sys + ' se borra al formatear; lo que ya está en otro disco queda a salvo.';
+    r.content = '<div class="pathbox wiz-dest"><div class="pathbox-info"><span class="pathbox-icon">' + icon('eda2') + '</span><div><strong>Guardar en</strong><div>' +
+      (state.backupPath ? pathText(state.backupPath) : '<span class="warn-text">Elegí una carpeta en otro disco</span>') + '</div></div></div>' +
+      button(state.backupPath ? 'Cambiar' : 'Elegir', 'choosePath', 'secondary compact', 'e8b7', {field: 'backupPath'}) + '</div>' +
+      '<div class="wiz-toolbar"><div class="chip-row">' +
+      [['safe', 'Todo lo de ' + sys], ['essential', 'Navegadores e IA'], ['gaming', 'Juegos y periféricos'], ['dev', 'Desarrollo'], ['none', 'Nada']].map(([k, l]) =>
+        '<button class="chip" data-action="easyBackupPreset" data-preset="' + k + '">' + h(l) + '</button>').join('') +
+      '</div><span class="sub">' + n + ' marcadas</span></div>' +
+      (items.length ? pickGroups('backup', items, it => it.group, it => pickRow('backup', it.id, sets.backup.has(it.id),
+          identityMark(backupIcons[it.id], it.custom ? 'e8a5' : 'e8b7'), it.label,
+          (!it.onSystemDrive && it.drive ? '<span class="good-text">A salvo en ' + h(it.drive) + '</span> · ' : '') + (it.running?.length ? '<span class="warn-text">En uso: ' + h(it.running.join(', ')) + '</span> · ' : '') + '<span class="path">' + h(it.path) + '</span>'))
+        : '<div class="wiz-empty">' + icon('e721') + '<strong>Buscando tus datos…</strong></div>') +
+      '<p class="wiz-note">' + icon('e710') + '¿Falta algo? <button class="link" data-action="add" data-directory="true">Agregar una carpeta</button> o <button class="link" data-action="add">un archivo</button>.</p>';
+    r.next = ['Guardar ' + n + ' elementos', 'e74e'];
+    r.disabled = !n || !state.backupPath;
+    return r;
+  }
+  r.title = 'Guardá tus cosas antes de borrar';
+  r.lead = 'Encontramos ' + items.length + ' lugares con datos (navegadores, chats, juegos, configuraciones, carpetas personales). Todo lo que esté en ' + sys + ' se borra al formatear.';
+  const safeNote = sum?.layout === 'all_separate' ? 'Tus carpetas personales ya están en otro disco: quedan a salvo.' : sum ? sum.systemCount + ' carpeta(s) personal(es) siguen en ' + sys + '.' : '';
+  r.content = '<div class="choices" role="radiogroup">' +
+    choice('backup', 'make', c.backup, icon('e8b7'), 'Elegir qué guardar', 'Te muestro todo lo que encontré y marcás lo que quieras conservar.') +
+    choice('backup', 'done', c.backup, icon('e73e'), 'Ya hice el respaldo', state.snapshot ? 'Respaldo de esta sesión: ' + number.format(state.snapshot.files) + ' archivos.' : 'Lo hiciste antes o por tu cuenta.') +
+    choice('backup', 'skip', c.backup, icon('e711'), 'No necesito respaldo', 'Seguir sin guardar nada. Lo que esté en ' + h(sys) + ' se pierde.') +
+    '</div>' + (safeNote ? '<p class="wiz-note">' + icon('e946') + h(safeNote) + '</p>' : '');
+  return r;
+}
+
+function easyStepPlan(c, wiz) {
+  const r = {next: ['Siguiente', 'e76c'], skip: ''};
+  const preset = state.planDraft.debloatPreset;
+  const saved = state.planDraft.usbSavedPath || wiz?.planPath;
+  const catalog = (state.local?.apps || []).filter(a => state.versions?.[a.id]?.installed);
+  if (!c.appsSeeded && catalog.length) { c.appsSeeded = true; for (const a of catalog) sets.apps.add(a.id); }
+  const chosen = catalog.filter(a => sets.apps.has(a.id)).length;
+  const rules = state.local?.debloat || [];
+  const included = new Set(rulesFor(preset).map(x => x.id));
+  if (!state.planDest) state.planDest = defaultPlanDest();
+  r.title = 'Armá el plan para después de formatear';
+  r.lead = 'Esto se guarda en el pendrive junto con LapiFormateo. Cuando lo abras en el Windows nuevo, baja e instala lo que elijas acá y deja Windows como lo configures.';
+  const descs = {
+    recommended: 'Lo seguro: telemetría, publicidad y apps de relleno.',
+    gaming: 'Recomendado + rendimiento para juegos.',
+    privacy: 'Recomendado + bloqueos extra de rastreo y Copilot.',
+    custom: 'Vos elegís cada ajuste, uno por uno.',
+    none: 'No tocar nada de Windows.'
+  };
+  const presetSummary = preset === 'none'
+    ? 'No se va a cambiar ningún ajuste de Windows.'
+    : (presetLabels[preset] || preset) + ' aplica <strong>' + included.size + ' de ' + rules.length + '</strong> ajustes, los marcados abajo.' +
+      (preset !== 'custom' ? ' Tocá cualquiera para armar el tuyo a partir de este.' : '');
+  r.content = '<h3 class="wiz-sub">¿Cómo querés que quede Windows?</h3><div class="choices five" role="radiogroup">' +
+    choice('preset', 'recommended', preset, icon('e73e'), 'Recomendado', descs.recommended) +
+    choice('preset', 'gaming', preset, icon('e7fc'), 'Gaming', descs.gaming) +
+    choice('preset', 'privacy', preset, icon('e72e'), 'Privacidad', descs.privacy) +
+    choice('preset', 'custom', preset, icon('e713'), 'Personalizado', descs.custom) +
+    choice('preset', 'none', preset, icon('e711'), 'Sin cambios', descs.none) +
+    '</div>' +
+    (rules.length && preset !== 'none'
+      ? '<p class="wiz-note">' + icon('e946') + '<span>' + presetSummary + '</span></p>' +
+        pickGroups('debloat', rules, x => x.group, x => pickRow('debloat', x.id, included.has(x.id), icon('e713'), x.label,
+          h(x.description) + (x.requiresAdmin ? ' · <span class="warn-text">Admin</span>' : '')), x => included.has(x.id))
+      : '') +
+    '<label class="wiz-check"><input id="plan-runtimes" type="checkbox"' + (state.planDraft.installGamingRuntimes ? ' checked' : '') + '> <span>Instalar también las librerías para juegos (DirectX, Visual C++ y .NET)</span></label>' +
+    '<h3 class="wiz-sub">¿Qué programas reinstalar? <span class="sub">' + chosen + ' de ' + catalog.length + ' · se bajan en el Windows nuevo</span></h3>' +
+    (catalog.length ? pickGroups('apps', catalog, a => a.category || a.group || 'Programas', a => pickRow('apps', a.id, sets.apps.has(a.id), identityMark(programs[a.id], 'e71d'), a.name, h(({Official: 'Sitio oficial', Store: 'Microsoft Store', MsStore: 'Microsoft Store'})[a.source] || a.source || '')))
+      : '<div class="wiz-empty">' + icon('e71d') + '<strong>No encontramos programas del catálogo instalados.</strong><span>Podés elegirlos después en Programas.</span></div>') +
+    '<h3 class="wiz-sub">¿Dónde guardarlo?</h3>' +
+    '<div class="pathbox wiz-dest"><span class="pathbox-icon">' + icon('e88e') + '</span><span><strong>' + (state.planDest ? 'Guardar en' : 'Elegí el pendrive') + '</strong><code>' + h(state.planDest || 'Conectá el USB o elegí una carpeta') + '</code></span>' +
+    '<button class="button secondary" data-action="easyPlanDest">' + icon('ed25') + 'Cambiar</button></div>' +
+    (saved ? '<p class="wiz-note ok">' + icon('e73e') + 'Plan guardado en ' + h(saved) + '. <button class="link" data-action="savePlanToUsb">Guardar de nuevo</button></p>' : '');
+  r.next = saved ? ['Siguiente', 'e76c'] : ['Guardar el plan', 'e74e'];
+  if (!saved) r.skip = '<button class="button ghost" data-action="easyStep" data-step="4">Saltar</button>';
+  return r;
+}
+
 function easy() {
   const step = state.easyStep;
   const wiz = state.wizard;
   const plan = wiz?.plan;
-  const dataCount = state.local?.backup.filter(t => t.present).length ?? 0;
-  const installedIds = state.versions ? Object.entries(state.versions).filter(([, v]) => v.installed).map(([id]) => id) : [];
-  const stepNames = ['1. Sistema y USB', '2. Respaldo', '3. Plan al USB', '4. Guía BIOS', '5. Post-Formateo'];
+  const c = easyDefaults();
+  const stepNames = ['Sistema y USB', 'Respaldo', 'Plan al USB', 'Arrancar del USB', 'Post-Formateo'];
 
-  const stepper = '<div class="stepper" role="tablist" aria-label="Pasos del Modo Fácil">' +
-    stepNames.map((name, i) => {
-      const n = i + 1;
-      const cls = n < step ? 'done' : n === step ? 'active' : '';
-      return '<button class="step-btn ' + cls + '" data-action="easyStep" data-step="' + n + '">' +
-        '<span class="step-dot">' + (n < step ? icon('e73e') : n) + '</span><strong>' + h(name) + '</strong></button>';
-    }).join('') + '</div>';
+  const progress = '<div class="wiz-progress" role="tablist" aria-label="Pasos">' + stepNames.map((name, i) => {
+    const n = i + 1;
+    return '<button class="wiz-seg' + (n < step ? ' done' : n === step ? ' active' : '') + '" data-action="easyStep" data-step="' + n + '" title="' + h(name) + '" aria-label="Paso ' + n + ': ' + h(name) + '"' + (n === step ? ' aria-current="step"' : '') + '><i></i><span>' + h(name) + '</span></button>';
+  }).join('') + '</div>';
 
-  const formattedBanner = wiz?.formattedDetected
-    ? '<div class="post-banner"><div class="stack"><h2>¡Equipo recién formateado detectado!</h2>' +
-      '<p class="sub">Encontramos tu <code>lapiformateo-plan.json</code> del equipo anterior (' + h(plan?.sourceBoard || 'PC') + '). Seguí el Paso 5 para dejar todo listo en minutos.</p></div>' +
-      status('Post-Formateo automático', 'good') + '</div>'
+  const banner = wiz?.formattedDetected && step !== 5
+    ? '<button class="wiz-banner" data-action="easyStep" data-step="5">' + icon('e73e') +
+      '<span><strong>Detectamos que este equipo se formateó.</strong> Tu plan de ' + h(plan?.sourceBoard || 'la PC anterior') + ' está listo: saltá directo al último paso.</span>' + icon('e76c') + '</button>'
     : '';
 
-  let body = '';
-  if (step === 1) {
-    body = '<div class="split-grid">' +
-      '<section class="panel stack"><div class="step-head"><span class="step-badge">1</span><h2>Descargá el sistema y armá el USB</h2></div>' +
-      '<p class="sub">Bajá la ISO oficial de Windows 11/10 (o tu distro Linux) y prepará el pendrive booteable UEFI con debloat integrado (<code>autounattend.xml</code>).</p>' +
-      '<div class="actions">' +
-      button('Descargar Windows 11 oficial', 'open', 'secondary', 'e8a7', {link: 'windows11'}) +
-      button('Abrir creador de USB booteable', 'jumpAdv', 'primary', 'e88e', {target: 'usb'}) +
-      '</div></section>' +
-      '<section class="panel stack"><h2>Estado del USB</h2>' +
-      '<div class="prep-list">' +
-      '<div class="prep-item ' + (state.usbDrives?.length ? 'ok' : '') + '">' + icon(state.usbDrives?.length ? 'e73e' : 'e88e') + '<span>' + (state.usbDrives?.length ? state.usbDrives.length + ' pendrive(s) USB conectado(s)' : 'Conectá un pendrive USB de 8 GB o más') + '</span></div>' +
-      '<div class="prep-item ' + (state.iso ? 'ok' : '') + '">' + icon(state.iso ? 'e73e' : 'e958') + '<span>' + (state.iso ? 'ISO lista: ' + h(state.iso.name) : 'Elegí la ISO desde la herramienta de USB') + '</span></div>' +
-      '</div><div class="actions end">' + button('Siguiente: Respaldo →', 'easyStep', 'primary', null, {step: '2'}) + '</div></section></div>';
-  } else if (step === 2) {
-    const sum = state.local?.folderSummary;
-    const onSysCount = (state.local?.backup || []).filter(t => t.present && t.onSystemDrive).length;
-    body = folderDiagnosisCard(false) + '<div class="split-grid">' +
-      '<section class="panel stack"><div class="step-head"><span class="step-badge">2</span><h2>Hacé el respaldo antes de borrar</h2></div>' +
-      '<p class="sub">Detectamos <strong>' + dataCount + ' rutas con datos</strong> (' + onSysCount + ' en ' + h(sum?.systemDrive || 'C:\\') + '). Elegí exactamente qué querés guardar (navegadores, chats IA, SSH/dev, OBS, 3D, periféricos, juegos y carpetas en ' + h(sum?.systemDrive || 'C:\\') + ').</p>' +
-      '<div class="actions">' +
-      button('Ir a Crear respaldo (SHA-256)', 'jumpAdv', 'primary', 'e8b7', {target: 'backup'}) +
-      '</div>' +
-      '<details class="optional-box"><summary><span class="title-with-help">Opcional: exportar drivers .inf ya instalados (PnPUtil) ' + helpBtn('easy:drivers-inf', 'exportar drivers .inf') + '</span></summary>' +
-      '<p class="sub">No es necesario si tenés internet: después de formatear conviene instalar drivers limpios desde tu placa o Windows Update. Usalo solo si tenés algún dispositivo sin driver online.</p>' +
-      '<div class="actions">' + button('Abrir Controladores sin conexión', 'jumpAdv', 'secondary compact', 'e772', {target: 'drivers', tab: 'offline'}) + '</div></details>' +
-      '</section>' +
-      '<section class="panel stack"><h2>Resumen de respaldo</h2>' +
-      '<div class="prep-list">' +
-      '<div class="prep-item ' + (state.backupPath ? 'ok' : '') + '">' + icon('eda2') + '<span>Destino elegido: ' + h(state.backupPath || 'Elegí otro disco') + '</span></div>' +
-      '<div class="prep-item ' + (state.snapshot ? 'ok' : '') + '">' + icon(state.snapshot ? 'e73e' : 'e8b7') + '<span>' + (state.snapshot ? 'Respaldo listo (' + number.format(state.snapshot.files) + ' archivos)' : 'Todavía no creaste el respaldo en esta sesión') + '</span></div>' +
-      '</div><div class="actions end">' + button('← Anterior', 'easyStep', 'secondary', null, {step: '1'}) +
-      button('Siguiente: Plan al USB →', 'easyStep', 'primary', null, {step: '3'}) + '</div></section></div>';
-  } else if (step === 3) {
-    const preset = state.planDraft.debloatPreset;
-    const presetInfo = helpCatalog['preset:' + preset];
-    body = '<div class="split-grid">' +
-      '<section class="panel stack"><div class="step-head"><span class="step-badge">3</span><h2 class="title-with-help">Guardá LapiFormateo + tu plan en el USB ' + helpBtn('easy:plan', 'Plan al USB') + '</h2></div>' +
-      '<p class="sub">Copiamos <code>LapiFormateo.exe</code> junto a <code>lapiformateo-plan.json</code> en tu pendrive. Al abrirlo después de reinstalar Windows, va a detectar automáticamente que formateaste y ofrecerte todo en orden.</p>' +
-      '<div class="actions"><span class="sub">Perfil de Debloat post-formateo:</span>' +
-      '<span class="preset-pair">' + button('Recomendado', 'setPlanPreset', preset === 'recommended' ? 'primary compact' : 'secondary compact', 'e73e', {preset: 'recommended'}) + helpBtn('preset:recommended', 'Perfil Recomendado') + '</span>' +
-      '<span class="preset-pair">' + button('Gaming', 'setPlanPreset', preset === 'gaming' ? 'primary compact' : 'secondary compact', 'e7fc', {preset: 'gaming'}) + helpBtn('preset:gaming', 'Perfil Gaming') + '</span>' +
-      '<span class="preset-pair">' + button('Privacidad', 'setPlanPreset', preset === 'privacy' ? 'primary compact' : 'secondary compact', 'e72e', {preset: 'privacy'}) + helpBtn('preset:privacy', 'Perfil Privacidad') + '</span>' +
-      '</div>' +
-      (presetInfo ? '<div class="preset-summary"><strong>' + h(presetLabels[preset] || preset) + ':</strong> ' + h(presetInfo.summary) + '</div>' : '') +
-      '<label class="label-check"><input id="plan-runtimes" type="checkbox"' + (state.planDraft.installGamingRuntimes ? ' checked' : '') + '> <span>Incluir Pack Gaming (DirectX, Visual C++ 2005–2022 y .NET 8)</span> ' + helpBtn('easy:plan-runtimes', 'Pack Gaming') + '</label>' +
-      '<label class="label-check"><input id="plan-copy-exe" type="checkbox"' + (state.planDraft.copyExe ? ' checked' : '') + '> <span>Copiar LapiFormateo.exe junto al archivo de resumen</span> ' + helpBtn('easy:plan-copy-exe', 'Copiar LapiFormateo.exe') + '</label>' +
-      '<div class="actions">' + button('Elegir USB y guardar plan', 'savePlanToUsb', 'primary', 'e74e', {}, state.busy) + '</div></section>' +
-      '<section class="panel stack"><h2>Qué se guarda en el plan</h2>' +
-      '<div class="prep-list">' +
-      '<div class="prep-item ok">' + icon('e73e') + '<span>Identificador único de este Windows (para detectar el formateo)</span></div>' +
-      '<div class="prep-item ok">' + icon('e73e') + '<span>' + installedIds.length + ' programas del catálogo actualmente instalados</span></div>' +
-      '<div class="prep-item ok">' + icon('e73e') + '<span>Perfil Debloat: ' + h(presetLabels[preset] || preset) + (state.planDraft.installGamingRuntimes ? ' + Pack Gaming' : '') + '</span></div>' +
-      '<div class="prep-item ' + (state.planDraft.usbSavedPath || wiz?.planPath ? 'ok' : '') + '">' + icon(state.planDraft.usbSavedPath || wiz?.planPath ? 'e73e' : 'e88e') +
-      '<span>' + h(state.planDraft.usbSavedPath || wiz?.planPath || 'Pendiente de guardar en el USB') + '</span></div>' +
-      '</div><div class="actions end">' + button('← Anterior', 'easyStep', 'secondary', null, {step: '2'}) +
-      button('Siguiente: Guía BIOS →', 'easyStep', 'primary', null, {step: '4'}) + '</div></section></div>';
-  } else if (step === 4) {
+  let r = {next: ['Siguiente', 'e76c'], skip: ''};
+  if (step === 1) r = easyStepUsb(c);
+  else if (step === 2) r = easyStepBackup(c);
+  else if (step === 3) r = easyStepPlan(c, wiz);
+  else if (step === 4) {
     const brand = detectedBrandKey();
-    const [bootKey, biosKey, note] = biosCatalog[brand];
-    const brandPills = Object.keys(biosCatalog).map(b =>
-      '<button class="chip" data-action="setBiosBrand" data-brand="' + b + '" aria-pressed="' + String(b === brand) + '">' + b + '</button>'
-    ).join('');
-    body = '<div class="split-grid">' +
-      '<section class="panel stack"><h2>Menú de Arranque / BIOS</h2>' +
-      '<p class="sub">Placa detectada: <strong>' + h(state.hardware?.board || 'Equipo actual') + '</strong>. Elegí tu fabricante si querés consultar otro equipo:</p>' +
-      '<div class="chip-row">' + brandPills + '</div>' +
-      '<div class="keycap-row">' +
-      '<span class="keycap cyan">Boot Menu: ' + h(bootKey) + '</span>' +
-      '<span class="keycap violet">BIOS: ' + h(biosKey) + '</span>' +
-      '</div>' +
-      '<p class="sub">' + h(note) + '</p>' +
-      '<ol class="guide-steps">' +
-      '<li><strong>Reiniciá tu PC</strong> con el pendrive USB conectado.</li>' +
-      '<li>Presioná repetidamente <strong>' + h(bootKey) + '</strong> apenas aparezca el logo y elegí <strong>UEFI: tu USB</strong>.</li>' +
-      '<li>En el instalador, formateá <strong>solo la partición del disco de Windows</strong> (dejá intacto tu disco de respaldo).</li>' +
-      '<li>Cuando inicie Windows nuevo, abrí <strong>LapiFormateo.exe</strong> desde el USB: va a saltar solo al <strong>Paso 5 (Post-Formateo)</strong>.</li>' +
-      '</ol></section>' +
-      '<section class="panel stack"><h2>Estado de Preparación</h2>' +
-      '<div class="actions">' +
-      (state.snapshot ? status('Respaldo OK', 'good') : status('Respaldo pendiente', 'warn')) +
-      (state.planDraft.usbSavedPath || wiz?.planPath ? status('Plan en USB creado', 'good') : status('Plan pendiente', 'warn')) +
-      (state.iso ? status('ISO UEFI lista', 'good') : status('USB / ISO', 'info')) +
-      '</div>' +
-      '<div class="prep-list">' +
-      '<div class="prep-item ok">' + icon('e73e') + '<span>' + dataCount + ' rutas locales detectadas en el equipo</span></div>' +
-      '<div class="prep-item ok">' + icon('e73e') + '<span>' + installedIds.length + ' programas registrados para reinstalar</span></div>' +
-      '<div class="prep-item ok">' + icon('e73e') + '<span>Detección automática post-formateo activa</span></div>' +
-      '</div>' +
-      '<div class="actions end">' + button('← Anterior', 'easyStep', 'secondary', null, {step: '3'}) +
-      button('Siguiente: Post-Formateo →', 'easyStep', 'primary', null, {step: '5'}) + '</div></section></div>';
+    const [bootKey, biosKey] = biosCatalog[brand];
+    r.title = 'Reiniciá y arrancá desde el USB';
+    r.lead = 'Con el pendrive conectado, reiniciá la PC y apretá varias veces esta tecla apenas aparezca el logo:';
+    r.content = '<div class="wiz-key"><kbd>' + h(bootKey) + '</kbd><span><strong>Tecla del menú de arranque</strong><em>En la lista, elegí «UEFI: tu pendrive».</em><small>Si no aparece el menú, entrá a la BIOS con ' + h(biosKey) + '.</small></span></div>' +
+      '<div class="chip-row wiz-brands"><span class="sub">Placa:</span>' + Object.keys(biosCatalog).map(b =>
+        '<button class="chip" data-action="setBiosBrand" data-brand="' + b + '" aria-pressed="' + String(b === brand) + '">' + b + '</button>').join('') + '</div>' +
+      '<ol class="wiz-steps">' +
+      '<li>En el instalador, borrá <strong>solo la partición de Windows</strong>. No toques el disco donde está tu respaldo.</li>' +
+      '<li>Cuando arranque el Windows nuevo, abrí <strong>LapiFormateo.exe</strong> desde el pendrive.</li>' +
+      '<li>Se va a abrir solo en el último paso para terminar de dejar todo listo.</li></ol>' +
+      (state.firmware?.uefi
+        ? '<div class="wiz-action-row">' + icon('e7e8') + '<span><strong>¿No llegás a apretar la tecla?</strong><small>Tu PC es UEFI: LapiFormateo la reinicia y entra directo a la BIOS. Ahí elegí el pendrive en «Boot Override» o «Boot Menu».</small></span>' +
+          '<button class="button secondary" data-action="easyBios">' + icon('e777') + 'Reiniciar en la BIOS</button></div>'
+        : '') +
+      '<div class="wiz-guide">' + (state.guide?.svg ? '<div class="wiz-qr" aria-hidden="true">' + state.guide.svg + '</div>' : '') +
+      '<span><strong>Guía paso a paso en el celular</strong><small>Escaneá el código y tené a mano cómo instalar Windows mientras la PC está reiniciando: qué tocar en cada pantalla, qué partición borrar y qué hacer al final.</small>' +
+      '<button class="link" data-action="openGuide">Abrir la guía en PDF acá</button></span></div>';
   } else {
-    const savedApps = plan?.selectedApps?.length || installedIds.length;
-    const presetName = plan?.debloatPreset || state.planDraft.debloatPreset;
     const admin = Boolean(state.local?.admin);
-    const savedFolderNote = plan?.folderBase ? ' Carpetas anteriores recordadas en ' + plan.folderBase + '.' : '';
-    body = '<div class="tweak-grid">' +
-      '<section class="panel stack"><div class="step-head"><span class="step-badge">1</span><h2>Controladores</h2></div>' +
-      '<p class="sub">Instalá drivers de tu placa ASUS, Windows Update o tu carpeta INF exportada.</p>' +
-      '<div class="actions">' + button('Abrir Controladores', 'jumpAdv', 'secondary', 'e772', {target: 'drivers'}) + '</div></section>' +
-
-      '<section class="panel stack"><div class="step-head"><span class="step-badge">2</span><h2 class="title-with-help">Debloat y optimización ' + helpBtn('preset:' + presetName, 'Perfil ' + (presetLabels[presetName] || presetName)) + '</h2></div>' +
-      '<p class="sub">Perfil guardado: <strong>' + h(presetLabels[presetName] || presetName) + '</strong> (tocá <strong>?</strong> para ver exactamente qué cambios aplica).</p>' +
-      (!admin ? '<div>' + status('Abrí como Admin para aplicar el perfil completo', 'warn') + '</div>' : '') +
-      '<div class="actions">' +
-      (!admin ? button('Abrir como administrador', 'elevate', 'secondary compact', 'e72e', {}, state.busy) : '') +
-      button('Aplicar perfil ' + (presetLabels[presetName] || presetName), 'easyRunDebloat', 'primary', 'e73e', {preset: presetName}, state.busy) +
-      button('Personalizar', 'jumpAdv', 'secondary', 'e713', {target: 'windows'}) + '</div></section>' +
-
-      '<section class="panel stack"><div class="step-head"><span class="step-badge">3</span><h2 class="title-with-help">Programas y Librerías Gaming ' + helpBtn('apps:preset-gaming', 'Pack Gaming') + '</h2></div>' +
-      '<p class="sub">' + savedApps + ' programas recordados + DirectX, Visual C++ 2005–2022 y .NET 8.</p>' +
-      '<div class="actions">' +
-      (plan?.selectedApps?.length ? button('Reinstalar ' + plan.selectedApps.length + ' programas', 'easyInstallSavedApps', 'primary', 'e71d', {}, state.busy) : '') +
-      button('Instalar Pack Gaming', 'easyInstallRuntimes', 'secondary', 'e7fc', {}, state.busy) +
-      button('Ver catálogo', 'jumpAdv', 'ghost', null, {target: 'apps'}) + '</div></section>' +
-
-      '<section class="panel stack"><div class="step-head"><span class="step-badge">4</span><h2>Restaurar respaldo y carpetas</h2></div>' +
-      '<p class="sub">Verificá el SHA-256 de tu copia, restaurá tus datos y reubicá Escritorio / Descargas / Documentos.' + h(savedFolderNote) + '</p>' +
-      '<div class="actions">' + button('Restaurar respaldo', 'jumpAdv', 'primary', 'e777', {target: 'restore'}) +
-      button('Carpetas de usuario', 'jumpAdv', 'secondary', 'e8b7', {target: 'folders'}) + '</div></section>' +
-      '</div>';
+    const presetName = plan?.debloatPreset || state.planDraft.debloatPreset;
+    const apps = postAppList();
+    const targets = state.snapshot?.targets || [];
+    if (!c.postSeeded && (apps.length || targets.length)) {
+      c.postSeeded = true;
+      for (const a of apps) sets.postApps.add(a.id);
+      for (const t of targets) if (t.path) sets.restore.add(t.id);
+      if (targets.length) c.post.add('restore');
+    }
+    const ruleCount = postRules(presetName).length;
+    const debloatTitle = 'Optimizar Windows (perfil ' + (presetLabels[presetName] || presetName) + ', ' + ruleCount + ' ajustes)';
+    const appsOn = apps.filter(a => sets.postApps.has(a.id)).length;
+    const restoreOn = targets.filter(t => sets.restore.has(t.id)).length;
+    r.title = 'Dejá el Windows nuevo listo';
+    r.lead = 'Marcá lo que querés que haga ahora y elegí el detalle de cada cosa. Lo hacemos todo de una, en orden.';
+    r.content = '<div class="choices">' +
+      (presetName !== 'none'
+        ? (admin
+          ? toggleChoice('debloat', c.post.has('debloat'), icon('e713'), debloatTitle, 'Quita telemetría, publicidad y apps de relleno. Se puede deshacer.')
+          : '<div class="choice need-admin"><span class="choice-icon">' + icon('e713') + '</span><span class="choice-body"><strong>' + h(debloatTitle) + '</strong><small>Necesita abrir LapiFormateo como administrador. Lo que ya marcaste se mantiene.</small></span>' +
+            '<button class="button primary" data-action="relaunchAdmin">' + icon('e7ef') + 'Relanzar como admin</button></div>')
+        : '') +
+      (targets.length
+        ? toggleChoice('restore', c.post.has('restore'), icon('e777'), 'Restaurar mi respaldo (' + restoreOn + ' de ' + targets.length + ')', 'Devuelve tus datos a su lugar. Lo que ya exista no se pisa.') +
+          (c.post.has('restore') ? '<div class="post-detail">' + pickGroups('restore', targets, t => t.group || 'Otros', t => pickRow('restore', t.id, sets.restore.has(t.id), backupMark(t), t.label,
+            t.path ? '<span class="path">' + h(t.path) + '</span>' : '<span class="warn-text">Sin destino: elegilo en Avanzado › Restaurar</span>', !t.path)) + '</div>' : '')
+        : '') +
+      (apps.length
+        ? toggleChoice('apps', c.post.has('apps'), icon('e71d'), 'Reinstalar programas (' + appsOn + ' de ' + apps.length + ')', 'Se bajan ahora de su fuente oficial e instalan solos.') +
+          (c.post.has('apps') ? '<div class="post-detail">' + pickGroups('postApps', apps, a => a.group, a => pickRow('postApps', a.id, sets.postApps.has(a.id), identityMark(programs[a.id], 'e71d'), a.name, '')) + '</div>' : '')
+        : '') +
+      toggleChoice('runtimes', c.post.has('runtimes'), icon('e7fc'), 'Librerías para juegos', 'DirectX, Visual C++ 2005–2022, .NET 8, XNA y OpenAL.') +
+      '</div>' +
+      (!targets.length ? '<p class="wiz-note">' + icon('e777') + 'No encontramos tu respaldo todavía. <button class="link" data-action="easyFindBackup">Buscarlo</button></p>' : '') +
+      '<p class="wiz-note">' + icon('e946') + 'También podés <button class="link" data-action="jumpAdv" data-target="folders">mover tus carpetas</button>, ' +
+      '<button class="link" data-action="jumpAdv" data-target="windows">ver todos los ajustes de Windows</button> o ' +
+      '<button class="link" data-action="jumpAdv" data-target="drivers">revisar controladores</button>.</p>';
+    r.next = ['Hacerlo ahora', 'e768'];
   }
 
-  return heading('Modo Fácil', 'Paso ' + step + ' de 5 · ' + stepNames[step - 1],
-    status(wiz?.formattedDetected ? 'Post-Formateo detectado' : 'Guía paso a paso', wiz?.formattedDetected ? 'good' : 'info')) +
-    formattedBanner + stepper + body;
+  const stageBack = (step === 1 && c.usbStage !== 'os') || (step === 2 && c.backupStage !== 'pick');
+  const footer = '<footer class="wiz-foot">' +
+    (stageBack ? '<button class="button ghost" data-action="easyBack">' + icon('e76b') + 'Atrás</button>'
+      : step > 1 ? '<button class="button ghost" data-action="easyStep" data-step="' + (step - 1) + '">' + icon('e76b') + 'Atrás</button>' : '<span></span>') +
+    '<span class="wiz-count">Paso ' + step + ' de 5</span>' +
+    '<div class="actions">' + (r.skip || '') +
+    '<button class="button primary wiz-next" data-action="easyNext"' + (state.busy || r.disabled ? ' disabled' : '') + '>' + h(r.next[0]) + icon(r.next[1]) + '</button></div></footer>';
+
+  return '<div class="wizard">' + banner + progress +
+    '<section class="wiz-card" data-step="' + step + '"><span class="wiz-kicker">Paso ' + step + ' · ' + h(stepNames[step - 1]) + '</span>' +
+    '<h1>' + h(r.title) + '</h1><p class="wiz-lead">' + h(r.lead) + '</p>' + r.content + '</section>' + footer + '</div>';
 }
 
 function home() {
@@ -1047,7 +1228,10 @@ function render() {
   const field = active?.id;
   const checkbox = active?.matches('input[data-group]') ? active.dataset : null;
   const control = main.contains(active) && active?.matches('button') ? active.dataset : null;
-  main.innerHTML = '<div class="view">' + views[state.page]() + '</div>';
+  const viewKey = state.page + ':' + (state.page === 'easy' ? state.easyStep : state.page === 'drivers' ? state.tab : '');
+  const entering = viewKey !== render.lastKey;
+  render.lastKey = viewKey;
+  main.innerHTML = '<div class="view' + (entering ? ' enter' : '') + '">' + views[state.page]() + '</div>';
   markPage();
   for (const header of main.querySelectorAll('input[data-select-all]')) {
     syncHeaderCheckbox(header.dataset.selectAll);
@@ -1069,6 +1253,7 @@ function navigate(page, tab) {
     if (tab && page === 'drivers') state.tab = tab;
     render();
     window.scrollTo(0, 0);
+    document.querySelector(".shell")?.scrollTo({top: 0, behavior: "instant"});
     main.focus({preventScroll: true});
   };
   if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -1172,6 +1357,8 @@ async function scan() {
     if (!state.first || result.driverTab == null) return;
     navigate('drivers', ['asus', 'updates', 'offline'][result.driverTab]);
   });
+  const session = state.first ? await call('loadSession').catch(() => null) : null;
+  if (session) { applySession(session); render(); toast('Abierto como administrador. Tus elecciones siguen ahí.'); }
   const hardware = discover('hardware').then(async result => {
     if (!result) return;
     if (!state.backupPath && result.suggestedBackup) state.backupPath = result.suggestedBackup;
@@ -1184,8 +1371,9 @@ async function scan() {
       render();
     }
   });
-  await Promise.all([local, hardware, discover('versions'), discover('inbox'), discover('asus'), discover('updates'), discover('usbDrives'), discover('selfUpdate', 'checkUpdate'), discover('wizard', 'wizardStatus')]);
-  if (state.first && state.wizard?.formattedDetected) {
+  await Promise.all([local, hardware, discover('versions'), discover('inbox'), discover('asus'), discover('updates'), discover('usbDrives'), discover('selfUpdate', 'checkUpdate'), discover('wizard', 'wizardStatus'), discover('firmware'), discover('guide')]);
+  if (session) { applySession(session); render(); }
+  if (state.first && state.wizard?.formattedDetected && !session) {
     state.mode = 'easy';
     state.page = 'easy';
     state.easyStep = 5;
@@ -1220,6 +1408,112 @@ function report(result, good) {
   toast(result.issues ? result.issues + ' incidencias. Revisá Actividad.' : good, Boolean(result.issues));
 }
 
+function runPresetBackup(preset) {
+  const items = (state.local?.backup || []).filter(i => i.present);
+  sets.backup.clear();
+  for (const item of items) {
+    const g = item.group;
+    const pickItem =
+      (preset === 'safe' && item.onSystemDrive) ||
+      (preset === 'essential' && ['Navegadores', 'IA local', 'IA y editores', 'Configuraciones', 'Utilidades y sistema'].includes(g)) ||
+      (preset === 'gaming' && ['Periféricos y RGB', 'Juegos de ritmo', 'Juegos y emuladores', 'Streaming y diseño', 'Música y audio'].includes(g)) ||
+      (preset === 'dev' && ['Desarrollo y credenciales', 'IA y editores', 'Configuraciones'].includes(g)) ||
+      (preset === 'userC' && g === 'Archivos personales' && item.onSystemDrive);
+    if (pickItem) sets.backup.add(item.id);
+  }
+}
+
+let isoTimer = null;
+function watchIso(on) {
+  state.isoWatch = on;
+  clearInterval(isoTimer);
+  if (!on) return;
+  const started = Date.now();
+  isoTimer = setInterval(async () => {
+    if (Date.now() - started > 3 * 3600e3) return watchIso(false);
+    const found = await call('findIso').catch(() => null);
+    if (!found || found.path === state.iso?.path) return;
+    watchIso(false);
+    toast('Encontré la ISO: ' + found.name + '. Revisándola…');
+    try { state.iso = await call('inspectIso', {path: found.path}); toast('ISO lista: ' + state.iso.name); }
+    catch (e) { toast(e.message, true); }
+    render();
+  }, 4000);
+}
+
+async function easyNext() {
+  const c = easyDefaults();
+  const goStep = n => runAction('easyStep', {step: n});
+  switch (state.easyStep) {
+    case 1: {
+      if (c.usbStage === 'os') {
+        if (c.os === 'have') return goStep(2);
+        if (c.os === 'other') return runAction('jumpAdv', {target: 'usb'});
+        if (!state.iso) {
+          const found = !state.isoWatch && await call('findIso').catch(() => null);
+          if (found) {
+            toast('Ya tenías una ISO en Descargas: ' + found.name + '. Revisándola…');
+            state.iso = await call('inspectIso', {path: found.path});
+            return render();
+          }
+          await call('open', {link: c.os === 'win10' ? 'winver' : 'windows11', id: 'win10'});
+          watchIso(true);
+          return render();
+        }
+        c.usbStage = 'custom';
+        discover('usbDrives');
+        return render();
+      }
+      if (c.usbStage === 'custom') { c.usbStage = 'drive'; await discover('usbDrives'); return render(); }
+      await runAction('createUsb', {});
+      if (state.usbCreated) { c.usbStage = 'os'; c.os = 'have'; return goStep(2); }
+      return;
+    }
+    case 2: {
+      if (c.backupStage === 'pick') {
+        if (c.backup === 'make') { c.backupStage = 'items'; if (!state.backupPath && state.hardware?.suggestedBackup) state.backupPath = state.hardware.suggestedBackup; return render(); }
+        return goStep(3);
+      }
+      const before = state.snapshot;
+      await runAction('backup', {});
+      if (state.snapshot && state.snapshot !== before) { c.backupStage = 'pick'; c.backup = 'done'; return goStep(3); }
+      return;
+    }
+    case 3:
+      if (!(state.planDraft.usbSavedPath || state.wizard?.planPath)) {
+        await runAction('savePlanToUsb', {});
+        if (!state.planDraft.usbSavedPath) return;
+      }
+      return goStep(4);
+    case 4: return goStep(5);
+    default: {
+      const admin = Boolean(state.local?.admin);
+      const preset = state.wizard?.plan?.debloatPreset || state.planDraft.debloatPreset;
+      const appIds = postAppList().map(a => a.id).filter(id => sets.postApps.has(id));
+      const restoreTargets = (state.snapshot?.targets || []).filter(t => sets.restore.has(t.id) && t.path);
+      const tasks = [];
+      if (c.post.has('debloat') && admin && preset !== 'none') tasks.push(['Optimizar Windows', async () => {
+        report(await call('debloat', {ids: postRules(preset).map(r => r.id), undo: false}), 'Windows optimizado.');
+      }]);
+      if (c.post.has('restore') && restoreTargets.length) tasks.push(['Restaurar ' + restoreTargets.length + ' elementos del respaldo', async () => {
+        report(await call('restore', {ids: restoreTargets.map(t => t.id), paths: Object.fromEntries(restoreTargets.map(t => [t.id, t.path])), replace: false}), 'Respaldo restaurado.');
+      }]);
+      if (c.post.has('apps') && appIds.length) tasks.push(['Bajar e instalar ' + appIds.length + ' programas', async () => {
+        report(await call('packages', {ids: appIds, path: null, install: true}), 'Programas reinstalados.');
+      }]);
+      if (c.post.has('runtimes')) tasks.push(['Librerías para juegos', async () => {
+        const ids = (state.local?.runtimes || []).filter(r => r.gamingPack).map(r => r.id);
+        report(await call('installRuntimes', {ids}), 'Librerías para juegos instaladas.');
+      }]);
+      if (!tasks.length) return toast('Marcá al menos una tarea.', true);
+      if (!await confirmAction('Dejar el Windows listo', 'Vamos a hacer, en este orden:\n• ' + tasks.map(t => t[0]).join('\n• '), 'Empezar')) return;
+      for (const [, run] of tasks) await run();
+      await discover('local');
+      return discover('versions');
+    }
+  }
+}
+
 async function runAction(action, data) {
   switch (action) {
     case 'showHelp': return showHelp(data.key, data.title, data.desc);
@@ -1251,8 +1545,60 @@ async function runAction(action, data) {
     case 'setPlanPreset':
       state.planDraft.debloatPreset = data.preset;
       return render();
+    case 'easyChoose':
+      if (data.key === 'preset') {
+        if (data.value === 'custom' && state.planDraft.debloatPreset !== 'custom') seedCustomFrom(sets.debloat.size ? 'keep' : 'custom');
+        state.planDraft.debloatPreset = data.value;
+      }
+      else if (data.key === 'disk') state.usbDisk = Number(data.value);
+      else easyDefaults()[data.key] = data.value;
+      return render();
+    case 'easyBack': {
+      const c = easyDefaults();
+      if (state.easyStep === 1) c.usbStage = c.usbStage === 'drive' ? 'custom' : 'os';
+      else if (state.easyStep === 2) c.backupStage = 'pick';
+      return render();
+    }
+    case 'easyUnattend':
+      state.unattend[data.value] = !state.unattend[data.value];
+      return render();
+    case 'easyUnattendAll':
+      for (const [k] of unattendOptions) state.unattend[k] = data.on === 'true';
+      return render();
+    case 'easyPick':
+      if (data.group === 'debloat' && state.planDraft.debloatPreset !== 'custom') { seedCustomFrom(state.planDraft.debloatPreset); state.planDraft.debloatPreset = 'custom'; }
+      if (sets[data.group].has(data.id)) sets[data.group].delete(data.id); else sets[data.group].add(data.id);
+      return render();
+    case 'easyPickGroup': {
+      if (data.group === 'debloat' && state.planDraft.debloatPreset !== 'custom') { seedCustomFrom(state.planDraft.debloatPreset); state.planDraft.debloatPreset = 'custom'; }
+      const list = data.group === 'backup'
+        ? (state.local?.backup || []).filter(i => i.present && i.group === data.name)
+        : data.group === 'debloat' ? (state.local?.debloat || []).filter(x => x.group === data.name)
+        : data.group === 'restore' ? (state.snapshot?.targets || []).filter(x => x.group === data.name)
+        : data.group === 'postApps' ? postAppList().filter(a => a.group === data.name)
+        : (state.local?.apps || []).filter(a => state.versions?.[a.id]?.installed && (a.category || a.group || 'Programas') === data.name);
+      for (const it of list) data.on === 'true' ? sets[data.group].add(it.id) : sets[data.group].delete(it.id);
+      return render();
+    }
+    case 'easyBackupPreset':
+      if (data.preset === 'none') sets.backup.clear(); else runPresetBackup(data.preset);
+      return render();
+    case 'easyRefreshUsb':
+      await discover('usbDrives');
+      return render();
+    case 'easyToggle': {
+      const set = easyDefaults().post;
+      if (set.has(data.value)) set.delete(data.value); else set.add(data.value);
+      return render();
+    }
+    case 'easyNext': return easyNext();
+    case 'easyPlanDest': {
+      const dest = await folder(state.planDest || undefined);
+      if (dest) { state.planDest = dest; state.planDraft.usbSavedPath = ''; }
+      return render();
+    }
     case 'savePlanToUsb': {
-      const dest = await folder();
+      const dest = state.mode === 'easy' && state.planDest ? state.planDest : await folder();
       if (!dest) return;
       const installedIds = state.versions ? Object.entries(state.versions).filter(([, v]) => v.installed).map(([id]) => id) : [];
       const userFolders = Object.fromEntries((state.local?.folders || []).map(f => [f.key, f.current]));
@@ -1265,7 +1611,8 @@ async function runAction(action, data) {
         backupManifest: state.snapshot ? (state.snapshot.root + '\\respaldo.json') : null,
         driversDir: null,
         debloatPreset: state.planDraft.debloatPreset,
-        selectedApps: installedIds,
+        debloatIds: state.planDraft.debloatPreset === 'custom' ? [...sets.debloat] : [],
+        selectedApps: state.easyChoice?.appsSeeded ? installedIds.filter(id => sets.apps.has(id)) : installedIds,
         installGamingRuntimes: state.planDraft.installGamingRuntimes,
         folderBase: state.folderPath || state.local?.folderSummary?.primarySeparateDrive || null,
         userFolders,
@@ -1364,18 +1711,7 @@ async function runAction(action, data) {
       }
       return;
     case 'presetBackup': {
-      const items = (state.local?.backup || []).filter(i => i.present);
-      sets.backup.clear();
-      for (const item of items) {
-        const g = item.group;
-        const pickItem =
-          (data.preset === 'safe' && item.onSystemDrive) ||
-          (data.preset === 'essential' && ['Navegadores', 'IA local', 'IA y editores', 'Configuraciones', 'Utilidades y sistema'].includes(g)) ||
-          (data.preset === 'gaming' && ['Periféricos y RGB', 'Juegos de ritmo', 'Juegos y emuladores', 'Streaming y diseño', 'Música y audio'].includes(g)) ||
-          (data.preset === 'dev' && ['Desarrollo y credenciales', 'IA y editores', 'Configuraciones'].includes(g)) ||
-          (data.preset === 'userC' && g === 'Archivos personales' && item.onSystemDrive);
-        if (pickItem) sets.backup.add(item.id);
-      }
+      runPresetBackup(data.preset);
       state.backupGroup = 'all';
       render();
       toast('Seleccionadas ' + sets.backup.size + ' rutas para respaldar.');
@@ -1438,8 +1774,9 @@ async function runAction(action, data) {
         drive.friendlyName + ' (' + gb(drive.size) + ', Disco #' + drive.number + ')\n\n' +
         'ISO: ' + state.iso.name + '\n\nSe creará un USB booteable UEFI con tu configuración de debloat (autounattend.xml).';
       if (!await confirmAction('Formatear y crear USB booteable', msg, 'Borrar USB y crear', true)) return;
+      state.usbCreated = false;
       const res = await call('createUsb', {diskNumber: drive.number, isoPath: state.iso.path, ...state.unattend});
-      if (res) toast('¡USB booteable creado correctamente en ' + res.path + '!');
+      if (res) { state.usbCreated = true; toast('¡USB booteable creado correctamente en ' + res.path + '!'); }
       return discover('usbDrives');
     }
     case 'chooseLinuxImage': {
@@ -1479,7 +1816,27 @@ async function runAction(action, data) {
       return call('open', {link: 'winver', id: win.id, arch});
     }
     case 'openPath': return call('openPath', {path: data.path});
-    case 'elevate': return call('elevate', {tab: driverTab[state.tab]});
+    case 'elevate':
+    case 'relaunchAdmin': return relaunchAdmin();
+    case 'easyBios':
+      if (!await confirmAction('Reiniciar en la BIOS', 'La PC se va a reiniciar en 5 segundos y entra directo a la configuración UEFI.\n\nGuardá lo que tengas abierto y dejá el pendrive conectado. En la BIOS buscá «Boot Override» o «Boot Menu» y elegí el USB.', 'Reiniciar')) return;
+      await call('rebootFirmware');
+      return toast('Reiniciando en 5 segundos…');
+    case 'openGuide': return call('openGuide');
+    case 'easyFindBackup': {
+      const manifest = state.wizard?.plan?.backupManifest;
+      const tryPaths = manifest ? [manifest, ...'DEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(l => l + manifest.slice(1))] : [];
+      for (const p of tryPaths) {
+        try { state.snapshot = await call('loadSnapshot', {path: p}); break; } catch { /* sigue */ }
+      }
+      if (!state.snapshot) {
+        const dir = await folder();
+        if (!dir) return;
+        state.snapshot = await call('loadSnapshot', {path: dir.replace(/\\+$/, '') + '\\respaldo.json'});
+      }
+      easyDefaults().postSeeded = false;
+      return render();
+    }
     case 'copy':
       if (state.logs.length) { await call('copy', {text: state.logs.join('\n')}); toast('Registro copiado.'); }
       return;

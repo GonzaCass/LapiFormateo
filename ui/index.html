@@ -6,6 +6,8 @@
   <meta name="color-scheme" content="dark light">
   <title>LapiFormateo</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="lapi-kit.css">
+  <script src="window-chrome.js" defer></script>
   <script type="module" src="app.js"></script>
 </head>
 <body>
@@ -39,7 +41,7 @@
       </span>
       <span class="brand-copy">
         <span class="brand-name">LapiFormateo</span>
-        <small>v2.5.1 · Rust</small>
+        <small>v2.6.0</small>
       </span>
     </button>
     <div class="mode-switch" role="group" aria-label="Modo de interfaz">
@@ -68,6 +70,11 @@
         <span id="admin-pill" class="pill admin-pill" hidden><span class="fluent" aria-hidden="true">&#xe72e;</span> Administrador</span>
         <button class="button secondary" id="scan" data-action="scan"><span class="fluent" aria-hidden="true">&#xe72c;</span> Actualizar detección</button>
         <button class="button icon-button" id="theme" data-action="theme" aria-label="Cambiar a tema claro" title="Cambiar tema"></button>
+      </div>
+      <div class="win-controls" role="group" aria-label="Controles de ventana">
+        <button class="win-btn" data-win="min" aria-label="Minimizar" title="Minimizar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9"/></svg></button>
+        <button class="win-btn" data-win="max" aria-label="Maximizar" title="Maximizar"><svg viewBox="0 0 16 16" aria-hidden="true"><rect class="win-max" x="3.5" y="3.5" width="9" height="9" rx="1.5"/><path class="win-restore" d="M5.5 5.5V4.5a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-1M3.5 6.5a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1z"/></svg></button>
+        <button class="win-btn close" data-win="close" aria-label="Cerrar" title="Cerrar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
       </div>
     </header>
     <main id="main" tabindex="-1"></main>
@@ -114,5 +121,6 @@
   </dialog>
   <div id="announcer" class="sr-only" role="status"></div>
   <div id="toast-tray" class="toast-tray" aria-live="polite"></div>
+  <div class="resize-edges" aria-hidden="true"><i data-edge="n"></i><i data-edge="s"></i><i data-edge="e"></i><i data-edge="w"></i><i data-edge="ne"></i><i data-edge="nw"></i><i data-edge="se"></i><i data-edge="sw"></i></div>
 </body>
 </html>

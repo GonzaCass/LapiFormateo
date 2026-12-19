@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Cómo instalar Windows con LapiFormateo</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif; color: #1c1b22; font-size: 11pt; line-height: 1.5; margin: 0; }
+  header { display: flex; align-items: center; gap: 14px; border-bottom: 2px solid #7c3aed; padding-bottom: 10px; margin-bottom: 14px; }
+  header img { width: 44px; height: 44px; }
+  h1 { font-size: 21pt; margin: 0; letter-spacing: -0.02em; }
+  header p { margin: 2px 0 0; color: #6b6880; font-size: 10pt; }
+  h2 { font-size: 13.5pt; margin: 18px 0 6px; color: #5b21b6; break-after: avoid; }
+  .step { display: grid; grid-template-columns: 30px 1fr; gap: 10px; margin: 0 0 10px; break-inside: avoid; }
+  .n { width: 26px; height: 26px; border-radius: 50%; background: #7c3aed; color: #fff; font-weight: 700; display: grid; place-items: center; font-size: 10.5pt; }
+  .step strong { display: block; }
+  .step p { margin: 2px 0 0; color: #3d3b4a; }
+  .warn { border: 1.5px solid #f59e0b; background: #fffbeb; border-radius: 8px; padding: 9px 12px; margin: 10px 0; break-inside: avoid; }
+  .tip { border: 1.5px solid #10b981; background: #ecfdf5; border-radius: 8px; padding: 9px 12px; margin: 10px 0; break-inside: avoid; }
+  table { border-collapse: collapse; width: 100%; font-size: 10pt; margin-top: 6px; }
+  td, th { border: 1px solid #dddbe6; padding: 5px 8px; text-align: left; }
+  th { background: #f4f2fb; }
+  kbd { font-family: inherit; font-weight: 700; border: 1px solid #c9c6d6; border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: #fafafa; }
+  footer { margin-top: 18px; color: #8a879b; font-size: 9pt; border-top: 1px solid #e4e2ec; padding-top: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <img src="icon.png" alt="">
+  <div>
+    <h1>Cómo instalar Windows con LapiFormateo</h1>
+    <p>Guía paso a paso para tener en el celular mientras la PC reinicia.</p>
+  </div>
+</header>
+
+<div class="warn"><strong>Antes de empezar:</strong> asegurate de haber hecho el respaldo (paso 2 de LapiFormateo) y de que el plan quedó guardado en el pendrive (paso 3). Todo lo que esté en el disco C: se borra.</div>
+
+<h2>1. Arrancar desde el pendrive</h2>
+<div class="step"><span class="n">1</span><div><strong>Conectá el pendrive y reiniciá la PC.</strong><p>Si tu PC es UEFI, en LapiFormateo podés tocar «Reiniciar en la BIOS» y entra directo, sin apretar teclas.</p></div></div>
+<div class="step"><span class="n">2</span><div><strong>Apretá varias veces la tecla del menú de arranque apenas aparezca el logo.</strong>
+<table>
+  <tr><th>Marca</th><th>Menú de arranque</th><th>BIOS</th></tr>
+  <tr><td>ASUS</td><td><kbd>F8</kbd></td><td><kbd>Supr</kbd> o <kbd>F2</kbd></td></tr>
+  <tr><td>MSI</td><td><kbd>F11</kbd></td><td><kbd>Supr</kbd></td></tr>
+  <tr><td>Gigabyte / Aorus</td><td><kbd>F12</kbd></td><td><kbd>Supr</kbd></td></tr>
+  <tr><td>ASRock</td><td><kbd>F11</kbd></td><td><kbd>F2</kbd> o <kbd>Supr</kbd></td></tr>
+  <tr><td>Dell</td><td><kbd>F12</kbd></td><td><kbd>F2</kbd></td></tr>
+  <tr><td>HP</td><td><kbd>F9</kbd></td><td><kbd>F10</kbd></td></tr>
+  <tr><td>Lenovo</td><td><kbd>F12</kbd></td><td><kbd>F1</kbd> o <kbd>F2</kbd></td></tr>
+  <tr><td>Acer</td><td><kbd>F12</kbd></td><td><kbd>F2</kbd></td></tr>
+</table></div></div>
+<div class="step"><span class="n">3</span><div><strong>En la lista elegí «UEFI: (nombre de tu pendrive)».</strong><p>Si estás en la BIOS, buscá «Boot Override» o «Boot Menu» y elegí el pendrive desde ahí.</p></div></div>
+
+<h2>2. Instalador de Windows</h2>
+<div class="step"><span class="n">4</span><div><strong>Idioma y teclado.</strong><p>Elegí «Español (Argentina)» o el que uses y tocá Siguiente → Instalar ahora.</p></div></div>
+<div class="step"><span class="n">5</span><div><strong>Clave de producto.</strong><p>Tocá «No tengo clave de producto». Si la PC ya tenía Windows activado, se activa solo al conectarse a internet.</p></div></div>
+<div class="step"><span class="n">6</span><div><strong>Edición.</strong><p>Elegí la misma que tenías (normalmente Windows 11 Pro o Home). Aceptá la licencia.</p></div></div>
+<div class="step"><span class="n">7</span><div><strong>Tipo de instalación: «Personalizada».</strong><p>No elijas «Actualizar».</p></div></div>
+<div class="step"><span class="n">8</span><div><strong>Borrá solo las particiones del disco de Windows.</strong><p>Fijate el número de «Unidad» (por ejemplo Unidad 0). Eliminá sus particiones (Principal, Sistema, MSR y Recuperación), dejá el «Espacio sin asignar» seleccionado y tocá Siguiente.</p></div></div>
+<div class="warn"><strong>Cuidado:</strong> no toques las particiones de otras unidades. Ahí puede estar tu respaldo o tus carpetas (D:, E:…). Si no estás seguro de cuál es cuál, mirá el tamaño.</div>
+<div class="step"><span class="n">9</span><div><strong>Esperá.</strong><p>La PC se reinicia sola un par de veces. Si vuelve a aparecer el instalador, sacá el pendrive y reiniciá.</p></div></div>
+
+<h2>3. Primer arranque</h2>
+<div class="step"><span class="n">10</span><div><strong>Configuración inicial.</strong><p>Si en LapiFormateo dejaste activadas las opciones de cuenta local y privacidad, Windows no te va a preguntar casi nada. Si te pide cuenta de Microsoft y querés una local, desconectá el cable de red.</p></div></div>
+<div class="step"><span class="n">11</span><div><strong>Abrí LapiFormateo.exe desde el pendrive.</strong><p>Detecta solo que la PC se formateó y te lleva al último paso.</p></div></div>
+<div class="step"><span class="n">12</span><div><strong>Marcá lo que querés y tocá «Hacerlo ahora».</strong><p>Restaura tu respaldo, baja e instala tus programas, instala las librerías para juegos y optimiza Windows con el perfil que elegiste. Para optimizar Windows, tocá «Relanzar como admin»: tus elecciones se mantienen.</p></div></div>
+
+<div class="tip"><strong>Si algo sale mal:</strong> el respaldo no se toca durante la instalación. Podés volver a arrancar desde el pendrive y repetir desde el paso 4.</div>
+
+<footer>LapiFormateo · github.com/GonzaCass/LapiFormateo</footer>
+</body>
+</html>

@@ -1,6 +1,6 @@
 [package]
 name = "lapiformateo"
-version = "2.5.1"
+version = "2.6.0"
 edition = "2021"
 description = "Utilidad portable en Rust para Windows x64: respaldo SHA-256, USB booteable Windows/Linux con debloat, drivers, programas, runtimes, actualizaciones automáticas y optimización."
 
@@ -19,6 +19,7 @@ hex = "0.4"
 chrono = { version = "0.4", features = ["serde"] }
 uuid = { version = "1", features = ["v4"] }
 rfd = "0.15"
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
 regex = "1"
 flate2 = "1"
@@ -32,6 +33,7 @@ windows-sys = { version = "0.59", features = [
     "Win32_Storage_FileSystem",
     "Win32_Security",
     "Win32_System_Threading",
+    "Win32_System_SystemInformation",
     "Win32_Graphics_Dwm",
 ] }
 
