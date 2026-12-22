@@ -395,6 +395,7 @@ pub fn catalog(custom_targets: &[BackupTarget]) -> Vec<BackupTarget> {
 pub fn create_backup(
     base_dir: &Path,
     targets: &[BackupTarget],
+    skip: Option<&Path>,
     log: &dyn Fn(String),
     cancel: &AtomicBool,
 ) -> Result<(PathBuf, usize), String> {
@@ -459,6 +460,13 @@ pub fn create_backup(
                 };
                 for entry in entries.flatten() {
                     let p = entry.path();
+                    if util::is_legacy_junction(&p) {
+                        continue;
+                    }
+                    if skip.is_some_and(|s| s == p) {
+                        log(format!("{} — es la imagen del pendrive, no se copia.", p.display()));
+                        continue;
+                    }
                     if util::is_reparse_point(&p) {
                         let msg = format!("{} — enlace o archivo sincronizado omitido.", p.display());
                         snap.issues.push(msg.clone());
@@ -538,7 +546,35 @@ pub fn create_backup(
     Ok((root, issues_count))
 }
 
+/// Busca el respaldo más nuevo dentro de una carpeta o un disco, hasta cuatro niveles.
+pub fn find_manifest(dir: &Path) -> Option<PathBuf> {
+    let mut level = vec![dir.to_path_buf()];
+    let mut found: Vec<(std::time::SystemTime, PathBuf)> = Vec::new();
+    for _ in 0..5 {
+        let mut next = Vec::new();
+        for d in level {
+            let manifest = d.join(MANIFEST);
+            if let Ok(meta) = fs::metadata(&manifest) {
+                found.push((meta.modified().unwrap_or(std::time::UNIX_EPOCH), manifest));
+                continue;
+            }
+            // file_type no sigue enlaces, así que no hay vueltas infinitas.
+            next.extend(fs::read_dir(&d).into_iter().flatten().flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| e.path()));
+            if next.len() > 20_000 { break; }
+        }
+        level = next;
+    }
+    found.into_iter().max().map(|(_, p)| p)
+}
+
 pub fn load_snapshot(manifest_path: &Path) -> Result<LoadedSnapshot, String> {
+    let nested;
+    let manifest_path = if manifest_path.is_dir() {
+        nested = find_manifest(manifest_path).ok_or("No hay ningún respaldo de LapiFormateo en esa carpeta.")?;
+        nested.as_path()
+    } else {
+        manifest_path
+    };
     let raw = fs::read_to_string(manifest_path).map_err(|e| e.to_string())?;
     let snapshot: Snapshot =
         serde_json::from_str(&raw).map_err(|e| format!("Manifiesto inválido: {e}"))?;
@@ -709,6 +745,13 @@ mod tests {
         fs::create_dir_all(src_dir.join("sub")).unwrap();
         fs::write(src_dir.join("config.json"), b"{\"theme\":\"dark\"}").unwrap();
         fs::write(src_dir.join("sub").join("notes.txt"), b"hola lapiformateo").unwrap();
+        let skipped = src_dir.join("windows.iso");
+        fs::write(&skipped, b"iso").unwrap();
+        // Como los enlaces ocultos que Windows deja en Documentos.
+        let (link, dest) = (src_dir.join("Mi musica"), base.join("otra"));
+        fs::create_dir_all(&dest).unwrap();
+        util::run_cmd("cmd.exe", &["/c", "mklink", "/J", &link.to_string_lossy(), &dest.to_string_lossy()], None).unwrap().require().unwrap();
+        util::run_cmd("attrib.exe", &["+s", "+h", &link.to_string_lossy(), "/L"], None).unwrap().require().unwrap();
 
         let target = BackupTarget {
             id: "test-app".into(),
@@ -725,10 +768,11 @@ mod tests {
 
         let cancel = AtomicBool::new(false);
         let log = |_m: String| {};
-        let (snap_root, issues) = create_backup(&backup_dir, &[target], &log, &cancel).unwrap();
+        let (snap_root, issues) = create_backup(&backup_dir, &[target], Some(&skipped), &log, &cancel).unwrap();
         assert_eq!(issues, 0);
 
         let manifest = snap_root.join(MANIFEST);
+        assert_eq!(find_manifest(snap_root.parent().unwrap()), Some(manifest.clone()), "alcanza con elegir la carpeta de arriba");
         assert!(manifest.exists());
 
         let mut loaded = load_snapshot(&manifest).unwrap();

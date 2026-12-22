@@ -251,7 +251,8 @@ pub fn build_autounattend_xml(opts: &UnattendOptions) -> String {
     }
     xml.push_str("      </OOBE>\n");
     let clean_user: String = opts.local_user.trim().chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-').take(20).collect();
-    if !clean_user.is_empty() {
+    // Con cuenta de Microsoft el usuario lo crea Windows.
+    if opts.bypass_ms_account && !clean_user.is_empty() {
         xml.push_str(&format!(
             "      <UserAccounts><LocalAccounts><LocalAccount wcm:action=\"add\" xmlns:wcm=\"http://schemas.microsoft.com/WMIConfig/2002/State\"><Name>{0}</Name><DisplayName>{0}</DisplayName><Group>Administrators</Group><Password><Value></Value><PlainText>true</PlainText></Password></LocalAccount></LocalAccounts></UserAccounts>\n",
             xml_escape(&clean_user)
@@ -313,6 +314,14 @@ pub fn export_unattend(folder: &Path, opts: &UnattendOptions, log: &dyn Fn(Strin
     Ok(folder.to_path_buf())
 }
 
+/// Con autounattend.xml en la raíz, el instalador saltea la pantalla que ofrece el instalador clásico.
+/// Desde esta carpeta se aplica igual (specialize y oobeSystem) y esa pantalla aparece.
+fn move_answer_file_to_panther(root: &Path) -> Result<(), String> {
+    let panther = root.join(r"sources\$OEM$\$$\Panther");
+    fs::create_dir_all(&panther).map_err(|e| e.to_string())?;
+    fs::rename(root.join("autounattend.xml"), panther.join("unattend.xml")).map_err(|e| e.to_string())
+}
+
 pub fn create_windows_usb(disk_number: i32, iso: &IsoInfo, opts: &UnattendOptions, log: &dyn Fn(String)) -> Result<String, String> {
     if !util::is_admin() {
         return Err("Crear un USB booteable requiere permisos de administrador.".into());
@@ -328,7 +337,15 @@ $dual = $env:POSTFORMATEO_DUAL -eq '1'
 $disk = Get-Disk -Number $num -ErrorAction Stop
 if ($disk.BusType -ne 'USB' -or $disk.IsSystem -or $disk.IsBoot) { throw 'Seguridad: el disco elegido no es un USB extraíble.' }
 Clear-Disk -Number $num -RemoveData -RemoveOEM -Confirm:$false
-Initialize-Disk -Number $num -PartitionStyle GPT
+# Los pendrives removibles quedan en MBR tras Clear-Disk y ahi Initialize-Disk falla: se convierten con diskpart.
+$style = (Get-Disk -Number $num).PartitionStyle
+if ($style -eq 'RAW') {
+  Initialize-Disk -Number $num -PartitionStyle GPT
+} elseif ($style -ne 'GPT') {
+  "select disk $num", 'clean', 'convert gpt' | & "$env:SystemRoot\System32\diskpart.exe" | Out-Null
+  Update-Disk -Number $num -ErrorAction SilentlyContinue
+}
+if ((Get-Disk -Number $num).PartitionStyle -ne 'GPT') { throw 'No se pudo preparar el pendrive en formato GPT.' }
 if ($dual) {
   $b = New-Partition -DiskNumber $num -Size 1GB -AssignDriveLetter
   Format-Volume -Partition $b -FileSystem FAT32 -NewFileSystemLabel 'WIN_EFI' -Confirm:$false | Out-Null
@@ -373,7 +390,10 @@ try {
 "#, Some(&env))?.require()?;
     log(copy_out);
     export_unattend(Path::new(&data_root), opts, log)?;
-    if dual && boot_root != data_root {
+    if !opts.bypass_requirements {
+        move_answer_file_to_panther(Path::new(&data_root))?;
+        log("Se puede usar el instalador clásico («Versión anterior de configuración»).".into());
+    } else if dual && boot_root != data_root {
         let _ = fs::write(Path::new(&boot_root).join("autounattend.xml"), build_autounattend_xml(opts));
     }
     log("¡USB booteable con Windows personalizado listo!".into());
@@ -497,6 +517,21 @@ mod tests {
         assert!(xml.contains("<Name>Gonza</Name>"));
         assert!(out_dir.join(r"LapiFormateo\debloat-oobe.ps1").exists());
         assert!(out_dir.join(r"LapiFormateo\debloat-user.ps1").exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn answer_file_moves_to_panther_when_hardware_checks_stay_on() {
+        let dir = std::env::temp_dir().join(format!("lapi-panther-test-{}", uuid::Uuid::new_v4().simple()));
+        let opts = UnattendOptions { bypass_requirements: false, ..UnattendOptions::default() };
+        export_unattend(&dir, &opts, &|_| {}).unwrap();
+        move_answer_file_to_panther(&dir).unwrap();
+        assert!(!dir.join("autounattend.xml").exists());
+        let xml = fs::read_to_string(dir.join(r"sources\$OEM$\$$\Panther\unattend.xml")).unwrap();
+        assert!(xml.contains("BypassNRO"));
+        assert!(!xml.contains("windowsPE"));
+        let ms = build_autounattend_xml(&UnattendOptions { bypass_ms_account: false, local_user: "Lapi".into(), ..UnattendOptions::default() });
+        assert!(!ms.contains("LocalAccount") && !ms.contains("HideOnlineAccountScreens") && !ms.contains("BypassNRO"));
         let _ = fs::remove_dir_all(&dir);
     }
 }

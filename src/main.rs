@@ -6,6 +6,7 @@ mod discovery;
 mod downloads;
 mod drivers;
 mod maintenance;
+mod sheet;
 mod updater;
 mod usb;
 mod util;
@@ -30,7 +31,7 @@ use wry::WebViewBuilder;
 
 const ICON_BYTES: &[u8] = include_bytes!("../PostFormateo.ico");
 const GUIDE_PDF: &[u8] = include_bytes!("../docs/guia-instalar-windows.pdf");
-const GUIDE_URL: &str = "https://github.com/GonzaCass/LapiFormateo/raw/main/docs/guia-instalar-windows.pdf";
+const GUIDE_URL: &str = "https://drive.google.com/file/d/1LhkODg7DERrGxzh8jtxEof4eUBcoh8NV/view";
 
 #[derive(RustEmbed)]
 #[folder = "ui/"]
@@ -325,6 +326,15 @@ fn dispatch(
             let st = wizard::status(hw.as_ref());
             Ok(serde_json::to_value(st).unwrap())
         }
+        "sheet" => Ok(serde_json::to_value(sheet::read()?).unwrap()),
+        "esu" => {
+            // Sin el servicio de diagnóstico, Windows Update no ofrece anotarse a las actualizaciones extendidas.
+            if util::is_admin() {
+                util::run_powershell("Set-Service DiagTrack -StartupType Automatic; Start-Service DiagTrack", None)?.require()?;
+            }
+            util::open_shell("ms-settings:windowsupdate")?;
+            Ok(json!({ "prepared": util::is_admin() }))
+        }
         "savePlanToUsb" => {
             let dir = PathBuf::from(data["path"].as_str().ok_or("Falta carpeta destino (por ej. tu USB).")?);
             let copy_exe = data["copyExe"].as_bool().unwrap_or(true);
@@ -333,7 +343,13 @@ fn dispatch(
             let p = proxy.clone();
             run_job(proxy, state, "Guardando LapiFormateo y resumen al USB", move |_| {
                 let log = |m: String| send_log(&p, m);
+                let sheet = plan.sheet.as_ref().and_then(sheet::file_contents);
                 let out = wizard::save_plan(&dir, plan, copy_exe, &log)?;
+                // Para seguir la instalación sin celular: se leen o imprimen desde cualquier compu.
+                std::fs::write(dir.join("Guia-formatear-Windows.pdf"), GUIDE_PDF).map_err(|e| format!("No se pudo guardar la guía: {e}"))?;
+                if let Some(text) = sheet {
+                    std::fs::write(dir.join(sheet::SHEET_FILE), text).map_err(|e| format!("No se pudo guardar {}: {e}", sheet::SHEET_FILE))?;
+                }
                 Ok(json!({ "path": out.to_string_lossy(), "issues": 0 }))
             })
         }
@@ -403,13 +419,14 @@ fn dispatch(
         }
         "backup" => {
             let dst = PathBuf::from(data["path"].as_str().ok_or("Falta carpeta destino.")?);
+            let skip = data["skip"].as_str().map(PathBuf::from);
             let ids: HashSet<String> = ids_from(data).into_iter().collect();
             let custom = state.lock().unwrap().custom_targets.clone();
             let targets: Vec<backup::BackupTarget> = backup::catalog(&custom).into_iter().filter(|t| ids.contains(&t.id)).collect();
             let p = proxy.clone();
             run_job(proxy, state, "Creando respaldo (SHA-256)", move |cancel| {
                 let log = |m: String| send_log(&p, m);
-                let (root, issues) = backup::create_backup(&dst, &targets, &log, &cancel)?;
+                let (root, issues) = backup::create_backup(&dst, &targets, skip.as_deref(), &log, &cancel)?;
                 Ok(json!({ "root": root.to_string_lossy(), "manifest": root.join(backup::MANIFEST).to_string_lossy(), "issues": issues }))
             })
         }
@@ -622,12 +639,13 @@ fn dispatch(
         "findIso" => {
             // Busca en Descargas la ISO de Windows más reciente (bajada por el usuario desde la página oficial).
             let dir = PathBuf::from(std::env::var("USERPROFILE").unwrap_or_default()).join("Downloads");
+            let other = if data["os"].as_str() == Some("win10") { "win11" } else { "win10" };
             let mut best: Option<(std::time::SystemTime, PathBuf, u64)> = None;
             if let Ok(rd) = std::fs::read_dir(&dir) {
                 for e in rd.flatten() {
                     let p = e.path();
                     let name = p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
-                    if !name.ends_with(".iso") || !name.contains("win") { continue; }
+                    if !name.ends_with(".iso") || !name.contains("win") || name.contains(other) { continue; }
                     let Ok(md) = e.metadata() else { continue };
                     if md.len() < 3_000_000_000 { continue; }
                     let Ok(m) = md.modified() else { continue };
@@ -763,15 +781,26 @@ fn dispatch(
     }
 }
 
+fn fatal(text: &str) -> ! {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR};
+    let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    unsafe { MessageBoxW(std::ptr::null_mut(), wide(text).as_ptr(), wide("LapiFormateo").as_ptr(), MB_ICONERROR) };
+    std::process::exit(1)
+}
+
 fn main() {
     updater::cleanup_old_binary();
 
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
 
+    // En pantallas bajas (1366x768, 1280x800) el pie quedaba debajo de la barra de tareas.
+    let screen = event_loop.primary_monitor().map(|m| m.size().to_logical::<f64>(m.scale_factor())).unwrap_or(LogicalSize::new(1920.0, 1080.0));
+    let (w, h) = (1280f64.min(screen.width - 40.0), 850f64.min(screen.height - 100.0));
     let mut wb = WindowBuilder::new()
         .with_title("LapiFormateo")
-        .with_inner_size(LogicalSize::new(1280.0, 850.0))
+        .with_inner_size(LogicalSize::new(w, h))
+        .with_position(tao::dpi::LogicalPosition::new((screen.width - w) / 2.0, (screen.height - 48.0 - h) / 2.0))
         .with_min_inner_size(LogicalSize::new(820.0, 590.0))
         .with_decorations(false)
         .with_undecorated_shadow(true);
@@ -787,7 +816,11 @@ fn main() {
     let ipc_state = state.clone();
     let ipc_proxy = proxy.clone();
 
-    let webview = WebViewBuilder::new()
+    // WebView2 guarda sus datos al lado del .exe. Desde un CD o un pendrive protegido no puede y el programa se cerraba solo.
+    let beside_exe = std::env::current_exe().ok().map(|p| { let mut n = p.into_os_string(); n.push(".WebView2"); std::path::PathBuf::from(n) }).filter(|p| p.is_dir());
+    let mut web_context = wry::WebContext::new(Some(beside_exe.unwrap_or_else(|| util::local_appdata().join("LapiFormateo").join("WebView2"))));
+
+    let webview = WebViewBuilder::with_web_context(&mut web_context)
         .with_custom_protocol("lapi".into(), |_id, req| {
             let path = req.uri().path().trim_start_matches('/');
             let file_path = if path.is_empty() { "index.html" } else { path };
@@ -835,7 +868,7 @@ fn main() {
         })
         .with_url("http://lapi.localhost/index.html")
         .build(&window)
-        .expect("No se pudo inicializar la interfaz");
+        .unwrap_or_else(|e| fatal(&format!("No se pudo abrir la interfaz. Puede faltar Microsoft Edge WebView2 en este Windows.\n\nDetalle: {e}")));
 
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;

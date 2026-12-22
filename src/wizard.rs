@@ -44,6 +44,9 @@ pub struct FormatPlan {
     /// Ajustes elegidos uno por uno (perfil "custom").
     #[serde(default)]
     pub debloat_ids: Vec<String>,
+    /// Ficha de discos de antes de formatear (ver sheet.rs).
+    #[serde(default)]
+    pub sheet: Option<serde_json::Value>,
 }
 
 fn default_ver() -> u32 { 1 }
@@ -241,6 +244,7 @@ mod tests {
             user_folders: folders,
             completed_post_steps: vec![],
             debloat_ids: vec![],
+            sheet: None,
         };
         let saved = save_plan(&dir, plan, false, &|_| {}).unwrap();
         assert!(saved.exists());

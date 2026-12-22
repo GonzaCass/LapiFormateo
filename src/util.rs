@@ -215,6 +215,12 @@ pub fn is_reparse_point(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
+/// Enlaces que Windows deja en Documentos (Mi música, Mis imágenes...) por compatibilidad. No guardan nada propio.
+pub fn is_legacy_junction(path: &Path) -> bool {
+    const HIDDEN_SYSTEM: u32 = 0x2 | 0x4;
+    is_reparse_point(path) && fs::symlink_metadata(path).is_ok_and(|m| m.file_attributes() & HIDDEN_SYSTEM == HIDDEN_SYSTEM && m.file_attributes() & 0x10 != 0)
+}
+
 pub fn check_path_safe(path: &Path) -> Result<(), String> {
     let mut cur = path.to_path_buf();
     loop {

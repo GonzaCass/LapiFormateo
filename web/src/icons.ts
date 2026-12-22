@@ -1,4 +1,6 @@
-export const programs = {
+import { Bluetooth, Cpu, EthernetPort, Monitor, Usb, Volume2, Wifi, type LucideIcon } from "lucide-react";
+
+export const programs: Record<string, string> = {
   'TechPowerUp.NVCleanstall': 'nvcleanstall',
   'Guru3D.Afterburner': 'app-afterburner',
   'Guru3D.RTSS': 'svg:rtss',
@@ -65,7 +67,7 @@ export const programs = {
   'Mobatek.MobaXterm': 'mobaxterm'
 };
 
-export const backupIcons = {
+export const backupIcons: Record<string, string> = {
   lmstudio: 'lmstudio', 'lmstudio-legacy': 'lmstudio', 'lmstudio-presets': 'lmstudio',
   'jan-roaming': 'jan', 'jan-user': 'jan', gpt4all: 'gpt4all', 'gpt4all-settings': 'gpt4all',
   'ollama-history': 'ollama', chatbox: 'chatbox', anythingllm: 'anythingllm', openwebui: 'open-webui',
@@ -87,7 +89,7 @@ export const backupIcons = {
   'elgato-streamdeck': 'svg:elgato', openrgb: 'svg:rgb'
 };
 
-export const windowsApps = {
+export const windowsApps: Record<string, string> = {
   'Clipchamp.Clipchamp': 'clipchamp',
   'Microsoft.BingNews': 'news',
   'Microsoft.BingWeather': 'weather',
@@ -102,7 +104,7 @@ export const windowsApps = {
   'Microsoft.WindowsSoundRecorder': 'recorder'
 };
 
-const vendors = [
+const vendors: [RegExp, string][] = [
   [/\bnvidia\b|\bgeforce\b|\bquadro\b/i, 'nvidia'],
   [/\bamd\b|advanced micro devices|radeon|ryzen/i, 'amd'],
   [/\bintel\b/i, 'intel'],
@@ -118,22 +120,22 @@ const vendors = [
   [/\bwindows\b/i, 'windows']
 ];
 
-export const vendorIcon = value => vendors.find(([pattern]) => pattern.test(value || ''))?.[1];
+export const vendorIcon = (value?: string | null) => vendors.find(([pattern]) => pattern.test(value || ''))?.[1];
 
-const types = [
-  [/bluetooth/i, 'e702'],
-  [/wireless|wi[\s-]?fi|wlan/i, 'e701'],
-  [/\blan\b|ethernet|\bnet\b|\bnetwork\b|rndis/i, 'e839'],
-  [/audio|sound|\bmedia\b|speaker/i, 'e767'],
-  [/display|video|\bvga\b|graphics/i, 'e7f4'],
-  [/\busb\b|ucm|extension/i, 'e88e']
+const types: [RegExp, LucideIcon][] = [
+  [/bluetooth/i, Bluetooth],
+  [/wireless|wi[\s-]?fi|wlan/i, Wifi],
+  [/\blan\b|ethernet|\bnet\b|\bnetwork\b|rndis/i, EthernetPort],
+  [/audio|sound|\bmedia\b|speaker/i, Volume2],
+  [/display|video|\bvga\b|graphics/i, Monitor],
+  [/\busb\b|ucm|extension/i, Usb]
 ];
 
-export const driverGlyph = value => types.find(([pattern]) => pattern.test(value || ''))?.[1] || 'e772';
+export const driverGlyph = (value?: string | null) => types.find(([pattern]) => pattern.test(value || ''))?.[1] || Cpu;
 
-const svg = inner => '<svg class="os-svg" viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">' + inner + '</svg>';
+const svg = (inner: string) => '<svg class="os-svg" viewBox="0 0 32 32" width="100%" height="100%" aria-hidden="true">' + inner + '</svg>';
 
-export const osIcons = {
+export const osIcons: Record<string, string> = {
   // Windows 11 — 4 modern blue gradient-toned squares
   win11: svg('<rect x="4" y="4" width="11" height="11" rx="1.5" fill="#4cc2ff"/><rect x="17" y="4" width="11" height="11" rx="1.5" fill="#28a8ea"/><rect x="4" y="17" width="11" height="11" rx="1.5" fill="#0078d4"/><rect x="17" y="17" width="11" height="11" rx="1.5" fill="#005fb8"/>'),
   // Windows 10 — perspective 4-pane cyan/blue
@@ -200,4 +202,4 @@ export const osIcons = {
   wireguard: svg('<circle cx="16" cy="16" r="13" fill="#88171a"/><path d="M10 16c0-4 3-7 6-7s6 3 6 7-3 7-6 7c-1.8 0-3.4-.8-4.5-2" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round"/><circle cx="16" cy="16" r="2.2" fill="#fca5a5"/>')
 };
 
-export const osIcon = id => osIcons[id] || '';
+export const osIcon = (id: string) => osIcons[id] || '';

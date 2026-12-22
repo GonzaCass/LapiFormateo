@@ -2,3 +2,4 @@ target/
 bin/
 obj/
 portable/
+web/node_modules/

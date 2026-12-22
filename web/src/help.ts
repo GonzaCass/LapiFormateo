@@ -1,4 +1,5 @@
-export const helpCatalog = {
+export type HelpInfo = { title: string; summary: string; points?: string[]; tech?: string };
+export const helpCatalog: Record<string, HelpInfo> = {
   // Perfiles de Debloat (Modo Fácil y Avanzado)
   'preset:recommended': {
     title: 'Perfil Debloat: Recomendado',
@@ -464,7 +465,7 @@ export const helpCatalog = {
   }
 };
 
-export function resolveHelp(key, fallbackTitle = '', fallbackDesc = '') {
+export function resolveHelp(key: string, fallbackTitle = '', fallbackDesc = ''): HelpInfo {
   if (helpCatalog[key]) return helpCatalog[key];
   if (key.startsWith('runtime:')) {
     const id = key.slice('runtime:'.length);
