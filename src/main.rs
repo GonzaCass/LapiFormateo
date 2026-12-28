@@ -37,6 +37,10 @@ const GUIDE_URL: &str = "https://drive.google.com/file/d/1LhkODg7DERrGxzh8jtxEof
 #[folder = "ui/"]
 struct UiAssets;
 
+pub fn ui_icon(name: &str) -> Option<Vec<u8>> {
+    UiAssets::get(&format!("icons/{name}.png")).map(|f| f.data.into_owned())
+}
+
 #[derive(Debug)]
 enum UserEvent {
     SendJs(String),

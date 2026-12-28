@@ -314,6 +314,7 @@ export async function packages(install: boolean) {
   const details = [selected.map(a => a.name).join(", ")];
   if (selected.some(a => a.source === "WinGet")) details.push("WinGet acepta las licencias de los programas elegidos.");
   if (install && manual.length) details.push(`Estos se bajan y los instalás a mano: ${manual.join(", ")}.`);
+  if (install && selected.some(a => a.source === "Web")) details.push("Las apps web quedan en el menú Inicio, en la carpeta Everything. Necesitan internet y algunas piden una cuenta de Puter.");
   if (!(await ask(install ? "Instalar programas" : "Descargar instaladores", details.join("\n\n"), install ? "Instalar" : "Descargar"))) return;
   if (path) state.downloads = path;
   report(await call<Outcome>("packages", { ids: ids("apps"), path, install }), "Listo. En Actividad está el detalle.");

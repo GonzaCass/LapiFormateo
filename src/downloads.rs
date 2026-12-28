@@ -17,6 +17,8 @@ pub enum PackageSource {
     Official,
     Store,
     FormAI,
+    /// Aplicación web: se agrega al menú Inicio y se abre en su propia ventana.
+    Web,
 }
 
 #[derive(Clone, Debug)]
@@ -112,6 +114,15 @@ pub fn winget_path() -> Option<PathBuf> {
 
 pub fn catalog() -> Vec<AppPackage> {
     let mut list = vec![
+        // LapiProgramas
+        AppPackage { name: "LapiCleaner", group: "LapiProgramas", source: PackageSource::GitHub, id: "GonzaCass/LapiCleaner", page: "https://github.com/GonzaCass/LapiCleaner/releases/latest", asset_regex: Some(r"^LapiCleaner-Setup-[\d.]+\.exe$"), portable: false, description: "Limpieza y mantenimiento: muestra qué va a borrar antes de limpiar." },
+        AppPackage { name: "LapiDefender", group: "LapiProgramas", source: PackageSource::GitHub, id: "GonzaCass/LapiDefender", page: "https://github.com/GonzaCass/LapiDefender/releases/latest", asset_regex: Some(r"^LapiDefender-Setup-[\d.]+\.exe$"), portable: false, description: "Análisis de malware con cuarentena y reparaciones reversibles." },
+        AppPackage { name: "LapiFix", group: "LapiProgramas", source: PackageSource::GitHub, id: "GonzaCass/LapiFix", page: "https://github.com/GonzaCass/LapiFix/releases/latest", asset_regex: Some(r"^LapiFix-Setup-[\d.]+\.exe$"), portable: false, description: "Diagnóstico y reparación de Windows." },
+        AppPackage { name: "LapiFTP", group: "LapiProgramas", source: PackageSource::GitHub, id: "GonzaCass/LapiFTP", page: "https://github.com/GonzaCass/LapiFTP/releases/latest", asset_regex: Some(r"^LapiFTP-Setup-[\d.]+\.exe$"), portable: false, description: "Archivos por FTP y SFTP con consolas, NAS y otros equipos." },
+        AppPackage { name: "LapiPDF", group: "LapiProgramas", source: PackageSource::GitHub, id: "GonzaCass/LapiPDF", page: "https://github.com/GonzaCass/LapiPDF/releases/latest", asset_regex: Some(r"^LapiPDF-Setup-[\d.]+\.exe$"), portable: false, description: "Lector y editor de PDF." },
+        AppPackage { name: "LapiDrive", group: "LapiProgramas", source: PackageSource::GitHub, id: "GonzaCass/LapiDrive", page: "https://github.com/GonzaCass/LapiDrive/releases/latest", asset_regex: Some(r"^LapiDrive-UI\.exe$"), portable: true, description: "OneDrive liviano: elegís qué archivos tener en la PC." },
+        AppPackage { name: "LapiDesk", group: "LapiProgramas", source: PackageSource::GitHub, id: "GonzaCass/LapiDesk", page: "https://github.com/GonzaCass/LapiDesk/releases/latest", asset_regex: Some(r"^lapidesk\.exe$"), portable: true, description: "Escritorio remoto cifrado." },
+        AppPackage { name: "LapiVac", group: "LapiProgramas", source: PackageSource::GitHub, id: "GonzaCass/LapiVac", page: "https://github.com/GonzaCass/LapiVac/releases/latest", asset_regex: Some(r"^LapiVac\.exe$"), portable: true, description: "Control de aspiradoras robot desde la PC." },
         // Hardware y monitoreo
         AppPackage { name: "NVCleanstall", group: "Hardware", source: PackageSource::WinGet, id: "TechPowerUp.NVCleanstall", page: "https://www.techpowerup.com/nvcleanstall/", asset_regex: None, portable: false, description: "" },
         AppPackage { name: "MSI Afterburner", group: "Hardware", source: PackageSource::WinGet, id: "Guru3D.Afterburner", page: "https://www.msi.com/Landing/afterburner/graphics-cards", asset_regex: None, portable: false, description: "" },
@@ -251,10 +262,118 @@ pub fn catalog() -> Vec<AppPackage> {
         });
     }
 
+    // Everything, de Puter (github.com/HeyPuter/everything, MIT): solo las que tienen sitio publicado.
+    let web_apps: &[(&str, &str, &str, &str)] = &[
+        ("web:spreadsheet", "Spreadsheet", "https://spreadsheet.puter.com/", "Planillas de cálculo, como Excel o Google Sheets."),
+        ("web:documents", "Documents", "https://documents.puter.com/", "Procesador de textos, como Word o Google Docs."),
+        ("web:presentation", "Presentation", "https://presentation.puter.com/", "Presentaciones, como PowerPoint o Google Slides."),
+        ("web:whiteboard", "Whiteboard", "https://whiteboard.puter.com/", "Pizarra para dibujar ideas en grupo, como Miro."),
+        ("web:pdf", "PDF", "https://pdf.puter.com/", "Lector y editor de PDF, como Adobe Acrobat."),
+        ("web:notes", "Notes", "https://notes.puter.com/", "Notas organizadas, como OneNote o Evernote."),
+        ("web:records", "Records", "https://records.puter.com/", "Bases de datos en tablas, como Airtable o Access."),
+        ("web:builder", "AI Site Builder", "https://builder.puter.com/", "Crea sitios web con IA, como Lovable o v0."),
+        ("web:meetings", "Meetings", "https://meetings.puter.com/", "Videollamadas, como Zoom o Google Meet."),
+        ("web:teamchat", "Teamchat", "https://teamchat.puter.com/", "Chat para equipos, como Slack."),
+        ("web:email", "Email", "https://email.puter.com/", "Correo electrónico, como Gmail u Outlook."),
+        ("web:contacts", "Contacts", "https://contacts.puter.com/", "Agenda de contactos, como Google Contacts."),
+        ("web:calendar", "Calendar", "https://calendar.puter.com/", "Calendario, como Google Calendar."),
+        ("web:signatures", "Signatures", "https://sign.puter.com/", "Firma de documentos, como DocuSign."),
+        ("web:photo-studio", "Photo Studio", "https://ps.puter.com/", "Editor de imágenes, como Photoshop."),
+        ("web:video-studio", "Video Studio", "https://vs.puter.com/", "Editor de video, como CapCut o Premiere."),
+        ("web:vector-studio", "Vector Studio", "https://ves.puter.com/", "Ilustración vectorial, como Illustrator."),
+        ("web:audio-studio", "Audio Studio", "https://as.puter.com/", "Editor de audio, como Adobe Audition."),
+        ("web:music-studio", "Music Studio", "https://ms.puter.com/", "Producción musical, como FL Studio o Ableton Live."),
+        ("web:3d", "3D Studio", "https://3d.puter.com/", "Modelado y animación 3D, como Maya o SketchUp."),
+        ("web:cad", "CAD", "https://cad.puter.com/", "Planos técnicos en 2D, como AutoCAD."),
+        ("web:parametric", "Parametric", "https://parametric.puter.com/", "Diseño de piezas 3D, como SolidWorks o Fusion."),
+        ("web:circuits", "Circuits", "https://circuits.puter.com/", "Diseño de circuitos electrónicos, como Altium o Eagle."),
+        ("web:building-design", "Building Design", "https://bd.puter.com/", "Diseño de edificios, como Revit o ArchiCAD."),
+        ("web:tasks", "Tasks", "https://tasks.puter.com/", "Lista de tareas, como Todoist."),
+        ("web:projects", "Projects", "https://projects.puter.com/", "Proyectos en tableros, como Trello o Asana."),
+        ("web:wiki", "Wiki", "https://wiki.puter.com/", "Páginas y documentación en equipo, como Notion."),
+        ("web:time-tracking", "Time Tracking", "https://tt.puter.com/", "Registro de horas, como Toggl o Clockify."),
+        ("web:survey", "Surveys", "https://survey.puter.com/", "Encuestas y formularios, como Google Forms."),
+        ("web:accounting", "Accounting", "https://accounting.puter.com/", "Contabilidad, como QuickBooks o Xero."),
+        ("web:invoicing", "Invoicing", "https://invoicing.puter.com/", "Facturación y presupuestos, como Zoho Invoice."),
+        ("web:cap-table", "Cap Table", "https://captable.puter.com/", "Participación de socios en una empresa, como Carta."),
+        ("web:crm", "CRM", "https://crm.puter.com/", "Clientes y ventas, como HubSpot o Salesforce."),
+        ("web:help-desk", "Help Desk", "https://help.puter.com/", "Atención al cliente con tickets, como Zendesk."),
+        ("web:contracts", "Contracts", "https://contracts.puter.com/", "Gestión de contratos, como Juro."),
+        ("web:pos", "Point of Sale", "https://pos.puter.com/", "Punto de venta para comercios, como Square."),
+        ("web:inventory", "Inventory", "https://inventory.puter.com/", "Control de stock, como Zoho Inventory."),
+        ("web:hiring", "Hiring", "https://hiring.puter.com/", "Selección de personal, como Greenhouse."),
+        ("web:shifts", "Shifts", "https://shifts.puter.com/", "Turnos de trabajo, como Deputy."),
+        ("web:childcare", "Childcare", "https://childcare.puter.com/", "Gestión de guarderías y jardines, como brightwheel."),
+        ("web:legal", "Legal", "https://legal.puter.com/", "Gestión de estudios jurídicos, como Clio."),
+        ("web:fleet", "Fleet", "https://fleet.puter.com/", "Mantenimiento de vehículos, como Fleetio."),
+        ("web:api-client", "API Client", "https://apic.puter.com/", "Pruebas de API, como Postman o Insomnia."),
+        ("web:chess", "Chess", "https://chess.puter.com/", "Ajedrez contra la PC, con otra persona o en línea."),
+        ("web:backgammon", "Backgammon", "https://backgammon.puter.com/", "Backgammon contra la PC o con otra persona."),
+        ("web:checkers", "Checkers", "https://checkers.puter.com/", "Damas contra la PC o con otra persona."),
+        ("web:solitaire", "Solitaire", "https://solitaire.puter.com/", "Solitarios Klondike y Spider."),
+        ("web:sudoku", "Sudoku", "https://sudoku.puter.com/", "Sudoku con cuatro niveles y pistas explicadas."),
+    ];
+    for &(id, name, page, desc) in web_apps {
+        list.push(AppPackage { name, group: "Apps web (Everything)", source: PackageSource::Web, id, page, asset_regex: None, portable: false, description: desc });
+    }
+
     list
 }
 
+fn start_menu() -> PathBuf {
+    util::roaming().join(r"Microsoft\Windows\Start Menu\Programs")
+}
+
+/// Acceso directo del menú Inicio para lo que no trae instalador propio.
+fn shortcut_path(menu: &Path, pkg: &AppPackage) -> Option<PathBuf> {
+    let folder = match pkg.source {
+        PackageSource::Web => "Everything",
+        PackageSource::GitHub if pkg.group == "LapiProgramas" && pkg.portable => "LapiProgramas",
+        _ => return None,
+    };
+    Some(menu.join(folder).join(format!("{}.lnk", pkg.name)))
+}
+
+fn create_shortcut(link: &Path, target: &Path, args: &str, icon: Option<&Path>, about: &str) -> Result<(), String> {
+    fs::create_dir_all(link.parent().ok_or("Ruta inválida.")?).map_err(|e| e.to_string())?;
+    let vars: HashMap<String, String> = [
+        ("LF_LINK", link.to_string_lossy().into_owned()),
+        ("LF_TARGET", target.to_string_lossy().into_owned()),
+        ("LF_ARGS", args.to_string()),
+        ("LF_ICON", icon.unwrap_or(target).to_string_lossy().into_owned()),
+        ("LF_ABOUT", about.to_string()),
+    ].into_iter().map(|(k, v)| (k.to_string(), v)).collect();
+    util::run_powershell(
+        "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:LF_LINK); $s.TargetPath=$env:LF_TARGET; $s.Arguments=$env:LF_ARGS; $s.IconLocation=$env:LF_ICON+',0'; $s.Description=$env:LF_ABOUT; $s.Save()",
+        Some(&vars),
+    )?.require().map(|_| ())
+}
+
+/// Un navegador que sepa abrir un sitio en una ventana propia. Edge viene con Windows, pero se puede haber quitado.
+fn app_browser() -> Option<PathBuf> {
+    ["msedge.exe", "chrome.exe", "brave.exe", "vivaldi.exe"].iter().find_map(|exe| {
+        [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE].iter().find_map(|&hive| {
+            let key = RegKey::predef(hive).open_subkey(format!(r"Software\Microsoft\Windows\CurrentVersion\App Paths\{exe}")).ok()?;
+            let path = PathBuf::from(key.get_value::<String, _>("").ok()?.trim_matches('"'));
+            path.is_file().then_some(path)
+        })
+    })
+}
+
+fn add_web_app(pkg: &AppPackage, menu: &Path, icons: &Path) -> Result<PathBuf, String> {
+    let browser = app_browser().ok_or("Hace falta Edge, Chrome, Brave o Vivaldi para abrirla en su propia ventana.")?;
+    let link = shortcut_path(menu, pkg).ok_or("No es una app web.")?;
+    let art = pkg.id.replace(':', "-");
+    let ico = icons.join(format!("{art}.ico"));
+    fs::create_dir_all(icons).map_err(|e| e.to_string())?;
+    let png = crate::ui_icon(&art).ok_or("Falta el ícono de la app.")?;
+    image::load_from_memory(&png).map_err(|e| e.to_string())?.save_with_format(&ico, image::ImageFormat::Ico).map_err(|e| e.to_string())?;
+    create_shortcut(&link, &browser, &format!("--app={}", pkg.page), Some(&ico), pkg.description)?;
+    Ok(link)
+}
+
 fn match_registry_name(pkg: &AppPackage, name: &str) -> bool {
+    if pkg.source == PackageSource::Web { return false; }
     let lower = name.to_ascii_lowercase();
     if pkg.source == PackageSource::FormAI {
         let target = pkg.name.to_ascii_lowercase();
@@ -320,7 +439,8 @@ pub fn detect_installed_versions() -> HashMap<String, AppVersion> {
         let inst = reg_apps
             .iter()
             .find(|(n, _)| match_registry_name(&pkg, n))
-            .map(|(_, v)| v.clone());
+            .map(|(_, v)| v.clone())
+            .or_else(|| shortcut_path(&start_menu(), &pkg).filter(|l| l.exists()).map(|_| "Instalado".into()));
         let latest = formai_live.get(pkg.id).map(|a| a.version.clone());
         map.insert(
             pkg.id.into(),
@@ -499,6 +619,13 @@ pub fn process_packages(
                         if pkg.portable {
                             let port_dir = util::state_dir().join("Portables").join(pkg.id.replace('/', "-"));
                             fs::create_dir_all(&port_dir).map_err(|e| e.to_string())?;
+                            if let Some(link) = shortcut_path(&start_menu(), pkg) {
+                                let exe = util::safe_child(&port_dir, name)?;
+                                fs::copy(&saved, &exe).map_err(|e| format!("No se pudo copiar. Si {} está abierto, cerralo y probá de nuevo ({e}).", pkg.name))?;
+                                create_shortcut(&link, &exe, "", None, pkg.description)?;
+                                log(format!("{} quedó en el menú Inicio, carpeta LapiProgramas.", pkg.name));
+                                return Ok(());
+                            }
                             let file = File::open(&saved).map_err(|e| e.to_string())?;
                             let mut archive = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
                             archive.extract(&port_dir).map_err(|e| e.to_string())?;
@@ -524,6 +651,14 @@ pub fn process_packages(
                         log(format!("Instalador oficial descargado: {}", saved.display()));
                         util::open_shell(&saved.to_string_lossy())?;
                     }
+                }
+                PackageSource::Web => {
+                    if !install {
+                        log(format!("{} · es una app web, no tiene instalador para descargar.", pkg.name));
+                        return Ok(());
+                    }
+                    add_web_app(pkg, &start_menu(), &util::state_dir().join("Iconos"))?;
+                    log(format!("{} quedó en el menú Inicio, carpeta Everything. Para quitarla, borrá ese acceso directo.", pkg.name));
                 }
                 PackageSource::FormAI => {
                     if formai_cache.is_none() {
@@ -581,5 +716,31 @@ mod tests {
         }
         let formai_count = items.iter().filter(|i| i.source == PackageSource::FormAI).count();
         assert_eq!(formai_count, 47);
+        assert_eq!(items.iter().filter(|i| i.source == PackageSource::Web).count(), 48);
+        for i in items.iter().filter(|i| i.source == PackageSource::Web) {
+            assert!(crate::ui_icon(&i.id.replace(':', "-")).is_some(), "Falta el ícono de {}", i.id);
+            assert!(!match_registry_name(i, i.name), "Una app web no se busca entre los programas instalados");
+        }
+        for i in items.iter().filter(|i| i.group == "LapiProgramas") {
+            assert!(crate::ui_icon(&i.name.to_ascii_lowercase()).is_some(), "Falta el ícono de {}", i.name);
+        }
+    }
+
+    /// Crea el acceso directo en una carpeta temporal, nunca en el menú Inicio real.
+    #[test]
+    fn web_app_shortcut() {
+        let dir = std::env::temp_dir().join(format!("lapiformateo-web-{}", std::process::id()));
+        let pkg = catalog().into_iter().find(|a| a.id == "web:photo-studio").unwrap();
+        let link = add_web_app(&pkg, &dir.join("Menú"), &dir.join("Iconos")).unwrap();
+        assert_eq!(link, dir.join("Menú").join("Everything").join("Photo Studio.lnk"));
+        let vars = HashMap::from([("LF_LINK".to_string(), link.to_string_lossy().into_owned())]);
+        let read = util::run_powershell("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:LF_LINK); $s.TargetPath; $s.Arguments; $s.IconLocation; $s.Description", Some(&vars)).unwrap().stdout;
+        println!("{read}");
+        let lines: Vec<&str> = read.lines().map(str::trim).collect();
+        assert!(Path::new(lines[0]).is_file());
+        assert_eq!(lines[1], "--app=https://ps.puter.com/");
+        assert!(Path::new(lines[2].trim_end_matches(",0")).is_file());
+        assert_eq!(lines[3], pkg.description);
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

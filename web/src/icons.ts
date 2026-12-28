@@ -67,6 +67,9 @@ export const programs: Record<string, string> = {
   'Mobatek.MobaXterm': 'mobaxterm'
 };
 
+/** Logo de un programa del catálogo. Los LapiProgramas y las apps web llevan el nombre de su archivo en el id. */
+export const programIcon = (id: string): string | undefined => programs[id] ?? (id.startsWith('web:') ? id.replace(':', '-') : id.startsWith('GonzaCass/') ? id.slice(10).toLowerCase() : undefined);
+
 export const backupIcons: Record<string, string> = {
   lmstudio: 'lmstudio', 'lmstudio-legacy': 'lmstudio', 'lmstudio-presets': 'lmstudio',
   'jan-roaming': 'jan', 'jan-user': 'jan', gpt4all: 'gpt4all', 'gpt4all-settings': 'gpt4all',

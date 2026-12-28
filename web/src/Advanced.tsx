@@ -4,7 +4,7 @@ import {
 import { useEffect, useRef, type ReactNode } from "react";
 import * as act from "./actions";
 import { UNATTEND } from "./Easy";
-import { backupIcons, driverGlyph, osIcons, programs, vendorIcon, windowsApps } from "./icons";
+import { backupIcons, driverGlyph, osIcons, programIcon, vendorIcon, windowsApps } from "./icons";
 import { cn, num, plural } from "./kit/lib";
 import { Button, Card, Empty, Field, Input, Loading, Progress, Tabs, Tag, type Tone } from "./kit/ui";
 import { AdminNotice, Chips, Head, Help, Job, Mark, Name, Note, OptionCards, Path, PathBox, PickTable, SearchBox, SelectionBar } from "./parts";
@@ -129,13 +129,13 @@ export function AppsView() {
 function Catalog({ catalog }: { catalog: NonNullable<typeof state.local>["apps"] }) {
   const v = state.versions, installed = catalog.filter(a => v?.[a.id]?.installed), updates = catalog.filter(a => hasUpdate(v?.[a.id])), q = state.appFilter.toLowerCase(), g = state.appGroup;
   const rows = catalog.filter(a => (g === "all" || (g === "installed" ? installed.includes(a) : g === "updates" ? updates.includes(a) : a.group === g)) && `${a.name} ${a.group} ${a.id} ${a.description ?? ""}`.toLowerCase().includes(q));
-  const channel = (a: (typeof catalog)[number]) => (a.source === "Official" ? "Sitio oficial" : a.source === "Store" ? "Microsoft Store" : a.source) + (a.portable ? ", portable" : "");
+  const channel = (a: (typeof catalog)[number]) => (a.source === "Official" ? "Sitio oficial" : a.source === "Store" ? "Microsoft Store" : a.source === "Web" ? "App web" : a.source) + (a.portable ? ", portable" : "");
   const [first, ...groups] = byGroup(catalog);
   return (
     <>
       <div className="flex flex-wrap items-center gap-2"><SearchBox label="Buscar programas" value={state.appFilter} onChange={x => patch({ appFilter: x })} /><div className="ml-auto flex gap-2">{state.local && !state.local.winget && <Button onClick={() => run(() => act.open("appInstaller"))}>Instalar WinGet</Button>}<Button variant="ghost" icon={<FolderOpen />} onClick={() => run(() => (state.downloads ? call("openPath", { path: state.downloads }) : act.open("installers")))}>Instaladores</Button><Button variant="ghost" icon={<FolderOpen />} onClick={() => run(() => act.open("portable"))}>Portables</Button></div></div>
       <Chips items={[first, ...(v ? [{ id: "installed", label: "Instalados", count: installed.length }] : []), ...(updates.length ? [{ id: "updates", label: "Para actualizar", count: updates.length }] : []), ...groups]} value={g} onChange={x => patch({ appGroup: x })} />
-      <PickTable group="apps" head={["Programa", "Tenés", "Última", ""]} loading={loadingLocal()} empty={state.errors.local || "No hay programas con ese filtro."} rows={rows.map(a => { const ver = v?.[a.id], up = hasUpdate(ver); return { id: a.id, label: a.name, cells: [<Name label={a.name} sub={<>{a.description || a.group}. <span className="text-muted">{channel(a)}</span></>} mark={<Mark art={programs[a.id]} icon={AppWindow} />} />, ver?.installed ? <Tag tone={up ? "warn" : "ok"}>{ver.installed}</Tag> : <span className="text-subtle">{v || state.errors.versions ? "No" : "…"}</span>, <span className={cn("text-muted", up && "text-fg")}>{ver?.latest || "Estable"}</span>, <Button size="icon" variant="ghost" aria-label={`Sitio de ${a.name}`} title="Abrir su sitio" onClick={() => run(() => act.open("vendor", a.id))}><ExternalLink /></Button>] }; })} />
+      <PickTable group="apps" head={["Programa", "Tenés", "Última", ""]} loading={loadingLocal()} empty={state.errors.local || "No hay programas con ese filtro."} rows={rows.map(a => { const ver = v?.[a.id], up = hasUpdate(ver); return { id: a.id, label: a.name, cells: [<Name label={a.name} sub={<>{(a.description || a.group).replace(/\.$/, "")}. <span className="text-muted">{channel(a)}</span></>} mark={<Mark art={programIcon(a.id)} icon={AppWindow} />} />, ver?.installed ? <Tag tone={up ? "warn" : "ok"}>{ver.installed}</Tag> : <span className="text-subtle">{v || state.errors.versions ? "No" : "…"}</span>, <span className={cn("text-muted", up && "text-fg")}>{ver?.latest || (a.source === "Web" ? "En línea" : "Estable")}</span>, <Button size="icon" variant="ghost" aria-label={`Sitio de ${a.name}`} title="Abrir su sitio" onClick={() => run(() => act.open("vendor", a.id))}><ExternalLink /></Button>] }; })} />
       <SelectionBar group="apps"><Job group="apps" icon={Download} onClick={() => act.packages(false)}>Solo descargar</Job><Job primary group="apps" icon={CircleCheck} onClick={() => act.packages(true)}>Instalar o actualizar</Job></SelectionBar>
     </>
   );
